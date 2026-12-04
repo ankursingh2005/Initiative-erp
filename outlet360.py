@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 import auth
 import models
+import ems_models
 from database import get_db
 from attendance_history import is_weekoff
 
@@ -78,7 +79,7 @@ def assign_responsibilities(store_id: int, data: ResponsibilityInput,
     ids = set(data.opening + data.closing)
     eligible = {e.id for e in db.query(models.User).filter(
         models.User.store_id == store_id, models.User.status == 'Active',
-        models.User.erp_deleted == False, models.User.role != 'EMSManual').all()}
+        models.User.erp_deleted == False).all()}
     if not ids <= eligible:
         raise HTTPException(422, 'Choose active employees from this outlet only.')
     db.query(models.OutletResponsibility).filter_by(store_id=store_id).delete(synchronize_session=False)
@@ -140,15 +141,26 @@ def overview(day: date, db: Session = Depends(get_db), user=Depends(auth.get_cur
 def dashboard(store_id: int, day: date, db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
     check_store(db, user, store_id)
     employees = db.query(models.User).filter(models.User.store_id == store_id,
-        models.User.status == "Active", models.User.erp_deleted == False,
-        models.User.role != "EMSManual").all()
+        models.User.status == "Active", models.User.erp_deleted == False).all()
     ids = [e.id for e in employees]
     present = {r.user_id for r in db.query(models.AttendanceRecord).filter(
         models.AttendanceRecord.user_id.in_(ids), models.AttendanceRecord.attendance_date == day,
         models.AttendanceRecord.checkin_at.isnot(None)).all()}
     leave = {r.user_id for r in db.query(models.AttendanceLeave).filter(
         models.AttendanceLeave.user_id.in_(ids), models.AttendanceLeave.leave_date == day).all()} - present
-    weekly_off = sum(1 for e in employees if e.id not in present and e.id not in leave and is_weekoff(e, day))
+    manual = {r.user_id: r.status for r in db.query(ems_models.EMSManualAttendance).filter(
+        ems_models.EMSManualAttendance.user_id.in_(ids), ems_models.EMSManualAttendance.day == day).all()}
+    for uid, status in manual.items():
+        present.discard(uid)
+        leave.discard(uid)
+        if status == 'present':
+            present.add(uid)
+        elif status == 'leave':
+            leave.add(uid)
+    half_days = sum(status == 'half_day' for status in manual.values())
+    manual_weekoff = {uid for uid, status in manual.items() if status == 'weekoff'}
+    weekly_off = sum(1 for e in employees if e.id not in present and e.id not in leave and
+        (e.id in manual_weekoff or (e.id not in manual and is_weekoff(e, day))))
     reports = db.query(models.OutletReport).filter(models.OutletReport.store_id == store_id,
         models.OutletReport.report_date == day).order_by(models.OutletReport.id.desc()).all()
     names = dict(db.query(models.User.id, models.User.username).all())
@@ -161,8 +173,8 @@ def dashboard(store_id: int, day: date, db: Session = Depends(get_db), user=Depe
         "responsibilities": {kind: [a.user_id for a in assignments if a.kind == kind and a.user_id in ids]
                              for kind in ['Opening', 'Closing']},
         "my_responsibilities": [a.kind for a in assignments if a.user_id == user.id],
-        "attendance": {"total": len(ids), "present": len(present), "weekly_off": weekly_off,
-                "leave": len(leave), "not_checked_in": len(ids) - len(present) - weekly_off - len(leave)},
+        "attendance": {"total": len(ids), "present": len(present) + half_days * 0.5, "weekly_off": weekly_off,
+                "leave": len(leave), "not_checked_in": len(ids) - len(present) - half_days * 0.5 - weekly_off - len(leave)},
         "reports": [{"id": r.id, "kind": r.kind, "submitted_at": r.submitted_at.isoformat(),
             "submitted_by": names.get(r.user_id, "Employee"), "details": json.loads(r.details),
             "photos": [p.id for p in photos if p.report_id == r.id]} for r in reports],

@@ -124,3 +124,15 @@ if __name__ == '__main__':
         self.db.query(models.OutletResponsibility).filter_by(kind='Opening').update({'user_id': 2})
         self.db.commit()
         self.assertEqual(self.client.post('/api/outlet360/reports', json=self.report()).status_code, 403)
+
+    def test_outlet_includes_ids_manual_and_brand_promoter_employees(self):
+        self.other.store_id = 1
+        self.other.role = 'BrandPartner'
+        self.db.add(models.User(id=3, username='IDS Staff', email='ids@example.test', password_hash='unused', role='EMSManual', store_id=1, status='Active'))
+        self.db.commit()
+        data = self.client.get('/api/outlet360/dashboard', params={'store_id': 1, 'day': outlet360.now().date().isoformat()}).json()
+        self.assertEqual(data['attendance']['total'], 3)
+        self.assertEqual({e['id'] for e in data['employees']}, {1, 2, 3})
+        self.user.role = 'Supervisor'
+        self.db.commit()
+        self.assertEqual(self.client.put('/api/outlet360/responsibilities/1', json={'opening': [2, 3], 'closing': [2, 3]}).status_code, 200)
