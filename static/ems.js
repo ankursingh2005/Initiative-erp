@@ -485,9 +485,10 @@ function currentTotalSalaryRows(){
  });
 }
 function renderTotalSalary(){
+ const roundedMoney=v=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:0}).format(Math.round((v||0)/100));
  const rows=currentTotalSalaryRows(),saved=rows.filter(r=>r.profile_id),sum=key=>saved.reduce((n,r)=>n+(r[key]??0),0);
- $('totalSalaryRows').innerHTML=rows.map(r=>cells([esc(r.employee_id||''),'<b>'+esc(r.name)+'</b>'+(r.missing_attendance?'<small>Attendance incomplete</small>':'')+(r.attendance_pending?'<small>Attendance saving; provisional totals</small>':'')+(distributionDrafts.has(distributionKey(r.user_id))||weekoffDrafts.has(state.month+':'+r.user_id)?'<small>Unsaved inputs</small>':''),r.absent??0,r.working_days??0,r.weekoff_credit,...['net_amount','amount_payable','total_salary'].map(k=>r.profile_id?money(r[k]):'Setup needed')])).join('')||empty(8);
- $('totalSalaryTotals').innerHTML=cells(['Total','','','','',money(sum('net_amount')),money(sum('amount_payable')),money(sum('total_salary'))]);
+ $('totalSalaryRows').innerHTML=rows.map(r=>cells([esc(r.employee_id||''),'<b>'+esc(r.name)+'</b>'+(r.missing_attendance?'<small>Attendance incomplete</small>':'')+(r.attendance_pending?'<small>Attendance saving; provisional totals</small>':'')+(distributionDrafts.has(distributionKey(r.user_id))||weekoffDrafts.has(state.month+':'+r.user_id)?'<small>Unsaved inputs</small>':''),r.absent??0,r.working_days??0,r.weekoff_credit,...['net_amount','amount_payable','total_salary'].map(k=>r.profile_id?(k==='total_salary'?roundedMoney(r[k]):money(r[k])):'Setup needed')])).join('')||empty(8);
+ $('totalSalaryTotals').innerHTML=cells(['Total','','','','',money(sum('net_amount')),money(sum('amount_payable')),roundedMoney(saved.reduce((n,r)=>n+Math.round((r.total_salary||0)/100)*100,0))]);
  $('totalSalaryNote').textContent=(state.month||'')+' | '+(state.closed_month?'Closed month':'Provisional: month not closed')+' | Total Salary = Net Amount (IDS) + Amount Payable (W/O & Incentive)';
 }
 
