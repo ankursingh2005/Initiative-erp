@@ -4,6 +4,7 @@ const $ = id => document.getElementById(id);
 const token = localStorage.getItem('token');
 if (!token) { location.replace(appUrl('/login')); return; }
 $('homeLink').href = appUrl('/home');
+let isLeadership=false, overviewVersion=0;
 let today='', canManage=false, stream=null, photos=[], photoUrls=[], loadVersion=0, loading=true, saving=false;
 const checkLabels={led_working:'LEDs / demos',products_arranged:'Product arrangement',price_tags:'Price tags',entrance_clean:'Entrance',counters_clean:'Counters',floor_clean:'Floor',power_off:'Power off',locked:'Outlet locked'};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -29,7 +30,7 @@ function render(data,version){
 }
 async function load(){const version=++loadVersion;loading=true;setFormState();releasePhotos();$('metrics').replaceChildren();$('reports').innerHTML='<p class="empty">Loading updates…</p>';$('issues').replaceChildren();$('issueCount').textContent='';
  if(!$('outlet').value){loading=false;setFormState();message('No active outlet is assigned to your account. Ask your administrator to assign an outlet.',true);return;}
- try{const data=await api('/dashboard?store_id='+encodeURIComponent($('outlet').value)+'&day='+encodeURIComponent($('day').value));if(version!==loadVersion)return;render(data,version);message($('day').value!==today?'Viewing history. Select today to submit an update.':'');}catch(error){if(version===loadVersion){$('reports').innerHTML='<p class="empty">Could not load reports. Use Refresh to retry.</p>';message(error.message,true);}}finally{if(version===loadVersion){loading=false;setFormState();}}
+ try{const data=await api('/dashboard?store_id='+encodeURIComponent($('outlet').value)+'&day='+encodeURIComponent($('day').value));if(version!==loadVersion)return;render(data,version);void loadOverview();message($('day').value!==today?'Viewing history. Select today to submit an update.':'');}catch(error){if(version===loadVersion){$('reports').innerHTML='<p class="empty">Could not load reports. Use Refresh to retry.</p>';message(error.message,true);}}finally{if(version===loadVersion){loading=false;setFormState();}}
 }
 $('startCamera').onclick=async()=>{$('startCamera').disabled=true;try{if(photos.length>=4)throw new Error('You can attach up to 4 photos. Remove one to capture another.');if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera is unavailable. Open this page using HTTPS or localhost.');stopCamera();stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});$('camera').srcObject=stream;$('cameraArea').hidden=false;await $('camera').play();}catch(error){stopCamera();message(error.name==='NotAllowedError'?'Camera permission was denied. Allow it in your browser settings and try again.':error.message,true);}finally{$('startCamera').disabled=false;}};
 $('stopCamera').onclick=stopCamera;
@@ -39,7 +40,24 @@ $('reportForm').onsubmit=async event=>{event.preventDefault();if(saving)return;i
 $('complaintForm').onsubmit=async event=>{event.preventDefault();if(saving)return;const form=new FormData(event.currentTarget);saving=true;setFormState();try{await api('/complaints',{method:'POST',body:JSON.stringify({store_id:Number($('outlet').value),title:form.get('title'),priority:form.get('priority'),description:form.get('description')})});$('complaintForm').reset();await load();message('Complaint raised successfully.');}catch(error){message(error.message,true);}finally{saving=false;setFormState();}};
 $('issues').addEventListener('submit',async event=>{if(!event.target.matches('.issue-edit'))return;event.preventDefault();const form=new FormData(event.target),button=event.target.querySelector('button');button.disabled=true;try{await api('/complaints/'+event.target.dataset.id,{method:'PATCH',body:JSON.stringify({status:form.get('status'),resolution:form.get('resolution')})});await load();message('Complaint progress saved.');}catch(error){message(error.message,true);}finally{button.disabled=false;}});
 function setTime(){$('eventTime').value=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());}
-$('outlet').onchange=()=>{photos=[];renderPreviews();stopCamera();void load();};$('day').onchange=()=>{stopCamera();void load();};$('refresh').onclick=()=>void load();document.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>showTab(button.dataset.tab));window.addEventListener('pagehide',()=>{stopCamera();releasePhotos();});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
-async function init(){setFormState();setTime();try{const data=await api('/bootstrap');today=data.today;canManage=data.can_manage;$('todayLabel').textContent='Today · '+today;$('day').value=today;$('day').max=today;$('outlet').innerHTML=data.stores.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join('')||'<option value="">No assigned outlet</option>';$('outlet').disabled=false;await load();}catch(error){message(error.message,true);}}
+$('outlet').onchange=()=>{photos=[];renderPreviews();stopCamera();void load();};$('day').onchange=()=>{stopCamera();void load();void loadOverview();};$('refresh').onclick=()=>void load();document.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>showTab(button.dataset.tab));window.addEventListener('pagehide',()=>{stopCamera();releasePhotos();});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
+
+async function loadOverview(){
+ if(!isLeadership)return;
+ const version=++overviewVersion;
+ $('overviewStatus').textContent='Loading manager updates...';
+ try{
+  const data=await api('/overview?day='+encodeURIComponent($('day').value));
+  if(version!==overviewVersion)return;
+  const outlets=data.outlets, kinds=['Opening','Display','Cleanliness','Closing'];
+  $('overviewMetrics').innerHTML=[['Active outlets',outlets.length],['Outlets reporting',outlets.filter(o=>o.reports.length).length],['Awaiting updates',outlets.filter(o=>!o.reports.length).length],['Open complaints',outlets.reduce((n,o)=>n+o.complaints.filter(c=>c.status!=='Resolved').length,0)]].map(([label,value])=>'<div class="metric"><strong>'+value+'</strong><span>'+label+'</span></div>').join('');
+  $('outletCards').innerHTML=outlets.map(o=>'<article class="outlet-card"><h3>'+esc(o.name)+'</h3><p><b>Managers:</b> '+(o.managers.map(m=>esc(m.name)+' ('+esc(m.role)+')').join(', ')||'No manager assigned')+'</p><div class="chips">'+kinds.map(k=>'<span class="'+(o.reports.some(r=>r.kind===k)?'':'failed')+'">'+k+': '+(o.reports.some(r=>r.kind===k)?'Submitted':'Pending')+'</span>').join('')+'</div><p>'+o.attendance.present+' / '+o.attendance.total+' staff present ? '+o.complaints.filter(c=>c.status!=='Resolved').length+' open complaints</p><p>Latest update: '+(o.reports.length?esc(o.reports[0].submitted_by)+' ? '+esc(o.reports[0].kind):'Awaiting manager submission')+'</p><button type="button" data-review-outlet="'+o.id+'">Review outlet</button></article>').join('')||'<p>No active outlets.</p>';
+  $('overviewStatus').textContent='Showing '+data.day+' ? Updated '+new Date().toLocaleTimeString('en-IN');
+ }catch(error){if(version===overviewVersion)$('overviewStatus').textContent='Could not load overview: '+error.message;}
+}
+$('overviewRefresh').onclick=()=>void loadOverview();
+$('outletCards').addEventListener('click',event=>{const button=event.target.closest('[data-review-outlet]');if(!button)return;$('outlet').value=button.dataset.reviewOutlet;showTab('history');void load();$('reports').scrollIntoView?.({behavior:'smooth',block:'start'});});
+
+async function init(){setFormState();setTime();try{const data=await api('/bootstrap');today=data.today;canManage=data.can_manage;isLeadership=Boolean(data.is_leadership);$('leadership').hidden=!isLeadership;$('dashboardTitle').textContent=isLeadership?data.role+' Dashboard':'Manager Dashboard';$('dashboardIntro').textContent=isLeadership?'Review manager submissions and outlet readiness in one place.':'Complete your outlet checks and share updates with Admin, HR, CEO and Director.';if(isLeadership)showTab('history');$('todayLabel').textContent='Today · '+today;$('day').value=today;$('day').max=today;$('outlet').innerHTML=data.stores.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join('')||'<option value="">No assigned outlet</option>';$('outlet').disabled=false;await load();await loadOverview();}catch(error){message(error.message,true);}}
 void init();
 })();

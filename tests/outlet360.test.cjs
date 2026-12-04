@@ -2,12 +2,12 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync('static/outlet360.js','utf8');
-function setup({stores=[{id:1,name:'Outlet A'}],fail=false}={}){
+function setup({stores=[{id:1,name:'Outlet A'}],fail=false,leadership=false}={}){
  const nodes=new Map(),calls=[];
  const element=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',textContent:'',disabled:false,hidden:false,dataset:{},classList:{toggle(){}},replaceChildren(){this.innerHTML='';},append(){},setAttribute(){},addEventListener(){},querySelector(){return {disabled:false}},reset(){}});return nodes.get(id)};
  element('outlet').value=stores.length?'1':'';
  const response={attendance:{total:5,present:2,weekly_off:1,leave:1,not_checked_in:1},reports:[],complaints:[]};
- const context={document:{getElementById:element,querySelectorAll:()=>[],addEventListener(){},createElement:()=>({append(){}})},localStorage:{getItem:()=> 'session'},location:{replace(){}},appUrl:p=>p,Intl,Date,URL:{revokeObjectURL(){}},window:{addEventListener(){}},navigator:{},FormData:class{constructor(){this.values={kind:'Opening',event_time:'10:00',cleanliness:'Good',notes:'Daily check',led_working:true};}get(k){return this.values[k]??''}has(k){return !!this.values[k]}},fetch:async(path,options)=>{calls.push({path,options});if(fail)return {ok:false,json:async()=>({detail:'Access denied'})};return {ok:true,json:async()=>path.endsWith('/bootstrap')?{stores,can_manage:true,today:'2026-12-01'}:path.endsWith('/reports')?{id:9,day:'2026-12-01'}:response}}};
+ const context={document:{getElementById:element,querySelectorAll:()=>[],addEventListener(){},createElement:()=>({append(){}})},localStorage:{getItem:()=> 'session'},location:{replace(){}},appUrl:p=>p,Intl,Date,URL:{revokeObjectURL(){}},window:{addEventListener(){}},navigator:{},FormData:class{constructor(){this.values={kind:'Opening',event_time:'10:00',cleanliness:'Good',notes:'Daily check',led_working:true};}get(k){return this.values[k]??''}has(k){return !!this.values[k]}},fetch:async(path,options)=>{calls.push({path,options});if(fail)return {ok:false,json:async()=>({detail:'Access denied'})};return {ok:true,json:async()=>path.endsWith('/bootstrap')?{stores,can_manage:true,is_leadership:leadership,role:'HR',today:'2026-12-01'}:path.includes('/overview?')?{day:'2026-12-01',outlets:[{id:1,name:'Outlet A',managers:[{name:'Manager One',role:'Supervisor'}],...response}]}:path.endsWith('/reports')?{id:9,day:'2026-12-01'}:response}}};
  vm.runInNewContext(source,context);
  return {nodes,element,calls,context};
 }
@@ -28,3 +28,5 @@ test('captured photo is posted with outlet and checks, then clears camera',async
  const call=s.calls.find(c=>c.path.endsWith('/reports')&&c.options.method==='POST');
  assert.ok(call);const body=JSON.parse(call.options.body);assert.equal(body.store_id,1);assert.equal(body.kind,'Opening');assert.equal(body.led_working,true);assert.equal(body.floor_clean,false);assert.deepEqual(body.photos,['data:image/jpeg;base64,captured']);assert.equal(stopped,true);assert.equal(s.element('outlet').disabled,false);
 });
+
+test('leadership sees managers and pending checks across outlets',async()=>{const s=setup({leadership:true});await tick();assert.equal(s.element('leadership').hidden,false);assert.equal(s.element('dashboardTitle').textContent,'HR Dashboard');assert.match(s.element('outletCards').innerHTML,/Manager One/);assert.match(s.element('outletCards').innerHTML,/Opening: Pending/);assert.match(s.element('outletCards').innerHTML,/Review outlet/);assert.ok(s.calls.some(c=>c.path.includes('/overview?')));});

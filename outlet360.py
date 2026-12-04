@@ -88,7 +88,24 @@ def decode_photo(value):
 @router.get("/bootstrap")
 def bootstrap(db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
     return {"stores": [{"id": s.id, "name": s.name} for s in stores_for(db, user)],
-            "can_manage": user.role in MANAGERS, "today": now().date().isoformat()}
+            "can_manage": user.role in MANAGERS, "is_leadership": user.role in GLOBAL_ROLES,
+            "role": user.role, "name": user.username, "today": now().date().isoformat()}
+
+
+@router.get("/overview")
+def overview(day: date, db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
+    if user.role not in GLOBAL_ROLES:
+        raise HTTPException(403, "Leadership access required.")
+    outlets = []
+    for store in stores_for(db, user):
+        data = dashboard(store.id, day, db, user)
+        managers = db.query(models.User).filter(models.User.store_id == store.id,
+            models.User.status == "Active", models.User.erp_deleted == False,
+            models.User.role.in_(MANAGERS - GLOBAL_ROLES)).all()
+        outlets.append({"id": store.id, "name": store.name,
+            "managers": [{"id": m.id, "name": m.username, "role": m.role} for m in managers],
+            **data})
+    return {"day": day.isoformat(), "outlets": outlets}
 
 
 @router.get("/dashboard")
