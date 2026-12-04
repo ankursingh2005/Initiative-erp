@@ -92,3 +92,35 @@ class Outlet360Tests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+    def test_multiple_responsibilities_persist_and_require_manager(self):
+        path = '/api/outlet360/responsibilities/1'
+        body = {'opening': [1], 'closing': [1]}
+        self.assertEqual(self.client.put(path, json=body).status_code, 403)
+        self.user.role = 'Supervisor'
+        self.other.store_id = 1
+        self.db.commit()
+        body = {'opening': [1, 2], 'closing': [2]}
+        self.assertEqual(self.client.put(path, json=body).status_code, 200)
+        data = self.client.get('/api/outlet360/dashboard', params={'store_id': 1, 'day': outlet360.now().date().isoformat()}).json()
+        self.assertEqual(set(data['responsibilities']['Opening']), {1, 2})
+        self.assertEqual(data['responsibilities']['Closing'], [2])
+        self.assertEqual(data['my_responsibilities'], ['Opening'])
+        self.other.store_id = 2
+        self.db.commit()
+        self.assertEqual(self.client.put(path, json=body).status_code, 422)
+        self.assertEqual(self.client.put(path, json={'opening': [], 'closing': []}).status_code, 200)
+        self.assertEqual(self.db.query(models.OutletResponsibility).count(), 0)
+
+    def test_assigned_employee_can_submit_opening_and_closing_photos(self):
+        self.db.add_all([models.OutletResponsibility(store_id=1, user_id=1, kind=kind, assigned_by=1)
+                         for kind in ['Opening', 'Closing']])
+        self.db.commit()
+        for kind in ['Opening', 'Closing']:
+            payload = self.report()
+            payload['kind'] = kind
+            response = self.client.post('/api/outlet360/reports', json=payload)
+            self.assertEqual(response.status_code, 201, response.text)
+        self.db.query(models.OutletResponsibility).filter_by(kind='Opening').update({'user_id': 2})
+        self.db.commit()
+        self.assertEqual(self.client.post('/api/outlet360/reports', json=self.report()).status_code, 403)

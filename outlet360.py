@@ -62,6 +62,34 @@ class ComplaintInput(BaseModel):
     priority: Literal["Normal", "High", "Urgent"] = "Normal"
 
 
+class ResponsibilityInput(BaseModel):
+    opening: list[int] = Field(max_length=200)
+    closing: list[int] = Field(max_length=200)
+
+
+@router.put('/responsibilities/{store_id}')
+def assign_responsibilities(store_id: int, data: ResponsibilityInput,
+                            db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
+    check_store(db, user, store_id)
+    if user.role not in MANAGERS:
+        raise HTTPException(403, 'Only managers can assign responsibilities.')
+    # Serialize replacement assignments for this outlet.
+    db.query(models.Store).filter_by(id=store_id).with_for_update().first()
+    ids = set(data.opening + data.closing)
+    eligible = {e.id for e in db.query(models.User).filter(
+        models.User.store_id == store_id, models.User.status == 'Active',
+        models.User.erp_deleted == False, models.User.role != 'EMSManual').all()}
+    if not ids <= eligible:
+        raise HTTPException(422, 'Choose active employees from this outlet only.')
+    db.query(models.OutletResponsibility).filter_by(store_id=store_id).delete(synchronize_session=False)
+    for kind, selected in [('Opening', data.opening), ('Closing', data.closing)]:
+        for uid in set(selected):
+            db.add(models.OutletResponsibility(store_id=store_id, user_id=uid,
+                kind=kind, assigned_by=user.id, assigned_at=now()))
+    db.commit()
+    return {'message': 'Responsibilities saved'}
+
+
 class ComplaintUpdate(BaseModel):
     status: Literal["Open", "In progress", "Resolved"]
     resolution: str = Field(default="", max_length=2000)
@@ -128,7 +156,12 @@ def dashboard(store_id: int, day: date, db: Session = Depends(get_db), user=Depe
         models.OutletPhoto.report_id.in_([r.id for r in reports])).all()
     complaints = db.query(models.OutletComplaint).filter(models.OutletComplaint.store_id == store_id).order_by(
         models.OutletComplaint.id.desc()).all()
-    return {"attendance": {"total": len(ids), "present": len(present), "weekly_off": weekly_off,
+    assignments = db.query(models.OutletResponsibility).filter_by(store_id=store_id).all()
+    return {"employees": [{"id": e.id, "name": e.username} for e in employees],
+        "responsibilities": {kind: [a.user_id for a in assignments if a.kind == kind and a.user_id in ids]
+                             for kind in ['Opening', 'Closing']},
+        "my_responsibilities": [a.kind for a in assignments if a.user_id == user.id],
+        "attendance": {"total": len(ids), "present": len(present), "weekly_off": weekly_off,
                 "leave": len(leave), "not_checked_in": len(ids) - len(present) - weekly_off - len(leave)},
         "reports": [{"id": r.id, "kind": r.kind, "submitted_at": r.submitted_at.isoformat(),
             "submitted_by": names.get(r.user_id, "Employee"), "details": json.loads(r.details),
@@ -142,6 +175,11 @@ def dashboard(store_id: int, day: date, db: Session = Depends(get_db), user=Depe
 @router.post("/reports", status_code=201)
 def create_report(data: ReportInput, db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
     check_store(db, user, data.store_id)
+    if data.kind in {'Opening', 'Closing'} and user.role not in MANAGERS:
+        assigned = db.query(models.OutletResponsibility).filter_by(
+            store_id=data.store_id, kind=data.kind).all()
+        if assigned and user.id not in {a.user_id for a in assigned}:
+            raise HTTPException(403, 'This duty is assigned to another employee. Ask your manager to assign you.')
     images = [decode_photo(p) for p in data.photos]
     stamp = now()
     details = data.model_dump(exclude={"store_id", "kind", "photos"})

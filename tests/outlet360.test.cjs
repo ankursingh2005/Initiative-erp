@@ -30,3 +30,16 @@ test('captured photo is posted with outlet and checks, then clears camera',async
 });
 
 test('leadership sees managers and pending checks across outlets',async()=>{const s=setup({leadership:true});await tick();assert.equal(s.element('leadership').hidden,false);assert.equal(s.element('dashboardTitle').textContent,'HR Dashboard');assert.match(s.element('outletCards').innerHTML,/Manager One/);assert.match(s.element('outletCards').innerHTML,/Opening: Pending/);assert.match(s.element('outletCards').innerHTML,/Review outlet/);assert.ok(s.calls.some(c=>c.path.includes('/overview?')));});
+
+test('Display photo opens live camera directly',async()=>{
+ const s=setup();await tick();let opened=false;
+ const choices=['Opening','Closing','Display','Cleanliness'].map(value=>({value,disabled:false,checked:value==='Opening'}));
+ s.context.document.querySelectorAll=selector=>selector.includes('input[name="kind"]')?choices:[];
+ s.context.navigator.mediaDevices={getUserMedia:async()=>{opened=true;return {getTracks:()=>[{stop(){}}]};}};
+ s.element('camera').play=async()=>{};
+ await s.element('uploadDisplayPhoto').onclick();
+ assert.equal(opened,true);
+ assert.equal(s.element('cameraArea').hidden,false);
+ assert.equal(s.element('dutySelect').value,'Display');
+ assert.equal(choices.find(c=>c.value==='Display').checked,true);
+});

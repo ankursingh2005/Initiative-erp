@@ -4,6 +4,15 @@ from datetime import datetime
 from database import Base
 
 
+class OutletResponsibility(Base):
+    __tablename__ = "outlet360_responsibilities"
+    store_id = Column(Integer, ForeignKey("stores.id"), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    kind = Column(String(20), primary_key=True)
+    assigned_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    assigned_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
 class OutletReport(Base):
     __tablename__ = "outlet360_reports"
     id = Column(Integer, primary_key=True)
