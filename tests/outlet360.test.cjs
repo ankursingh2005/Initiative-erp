@@ -1,0 +1,30 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync('static/outlet360.js','utf8');
+function setup({stores=[{id:1,name:'Outlet A'}],fail=false}={}){
+ const nodes=new Map(),calls=[];
+ const element=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',textContent:'',disabled:false,hidden:false,dataset:{},classList:{toggle(){}},replaceChildren(){this.innerHTML='';},append(){},setAttribute(){},addEventListener(){},querySelector(){return {disabled:false}},reset(){}});return nodes.get(id)};
+ element('outlet').value=stores.length?'1':'';
+ const response={attendance:{total:5,present:2,weekly_off:1,leave:1,not_checked_in:1},reports:[],complaints:[]};
+ const context={document:{getElementById:element,querySelectorAll:()=>[],addEventListener(){},createElement:()=>({append(){}})},localStorage:{getItem:()=> 'session'},location:{replace(){}},appUrl:p=>p,Intl,Date,URL:{revokeObjectURL(){}},window:{addEventListener(){}},navigator:{},FormData:class{constructor(){this.values={kind:'Opening',event_time:'10:00',cleanliness:'Good',notes:'Daily check',led_working:true};}get(k){return this.values[k]??''}has(k){return !!this.values[k]}},fetch:async(path,options)=>{calls.push({path,options});if(fail)return {ok:false,json:async()=>({detail:'Access denied'})};return {ok:true,json:async()=>path.endsWith('/bootstrap')?{stores,can_manage:true,today:'2026-12-01'}:path.endsWith('/reports')?{id:9,day:'2026-12-01'}:response}}};
+ vm.runInNewContext(source,context);
+ return {nodes,element,calls,context};
+}
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+test('loads scoped outlet dashboard and attendance totals with authentication',async()=>{const s=setup();await tick();assert.equal(s.calls.length,2);assert.equal(s.calls[0].options.headers.Authorization,'Bearer session');assert.match(s.calls[1].path,/store_id=1&day=2026-12-01/);assert.match(s.element('metrics').innerHTML,/On leave/);assert.equal(s.element('reportFields').disabled,false);});
+test('unassigned account cannot submit outlet reports',async()=>{const s=setup({stores:[]});await tick();assert.equal(s.calls.length,1);assert.equal(s.element('reportFields').disabled,true);assert.equal(s.element('complaintFields').disabled,true);assert.match(s.element('message').textContent,/No active outlet/);});
+test('failed loading leaves forms disabled and displays server error',async()=>{const s=setup({fail:true});await tick();assert.equal(s.element('reportFields').disabled,true);assert.match(s.element('message').textContent,/Access denied/);});
+test('rejects report submission before a live photo is captured',async()=>{const s=setup();await tick();await s.element('reportForm').onsubmit({preventDefault(){},currentTarget:s.element('reportForm')});assert.match(s.element('message').textContent,/Capture at least one live photo/);assert.equal(s.calls.filter(c=>c.options.method==='POST').length,0);});
+test('camera unavailable gives actionable error',async()=>{const s=setup();await tick();await s.element('startCamera').onclick();assert.match(s.element('message').textContent,/HTTPS or localhost/);});
+test('historical dates disable daily submission',async()=>{const s=setup();await tick();s.element('day').value='2026-11-30';s.element('day').onchange();await tick();assert.equal(s.element('reportFields').disabled,true);assert.match(s.element('message').textContent,/Viewing history/);});
+test('captured photo is posted with outlet and checks, then clears camera',async()=>{
+ const s=setup();await tick();let stopped=false;
+ s.context.navigator.mediaDevices={getUserMedia:async()=>({getTracks:()=>[{stop(){stopped=true}}]})};
+ s.context.document.createElement=tag=>tag==='canvas'?{getContext:()=>({drawImage(){}}),toDataURL:()=> 'data:image/jpeg;base64,captured'}:{append(){}};
+ s.element('camera').videoWidth=1280;s.element('camera').videoHeight=720;s.element('camera').play=async()=>{};
+ await s.element('startCamera').onclick();s.element('takePhoto').onclick();
+ await s.element('reportForm').onsubmit({preventDefault(){},currentTarget:s.element('reportForm')});
+ const call=s.calls.find(c=>c.path.endsWith('/reports')&&c.options.method==='POST');
+ assert.ok(call);const body=JSON.parse(call.options.body);assert.equal(body.store_id,1);assert.equal(body.kind,'Opening');assert.equal(body.led_working,true);assert.equal(body.floor_clean,false);assert.deepEqual(body.photos,['data:image/jpeg;base64,captured']);assert.equal(stopped,true);assert.equal(s.element('outlet').disabled,false);
+});

@@ -590,6 +590,8 @@ if DATABASE_READY:
 app = FastAPI(title="IDSPL Scheme Management ERP")
 from home_ads import router as home_ads_router
 app.include_router(home_ads_router)
+from outlet360 import router as outlet360_router
+app.include_router(outlet360_router)
 
 
 @app.middleware("http")
@@ -606,12 +608,13 @@ async def brand_promotor_limited_access(request: Request, call_next):
                     "/attendance", "/attendance.html", "/home", "/home.html",
                     "/api/me", "/api/me/weekoff", "/api/me/attendance-status", "/stores", "/auth/login", "/openapi.json", "/docs",
                     "/api/home-ad", "/api/home-ad/media",
+                    "/outlet360", "/outlet360.html",
                 }
                 static_html = request.url.path.startswith("/static/") and request.url.path.endswith(".html")
                 attendance_request = request.url.path == "/api/attendance" or request.url.path.startswith("/api/attendance/")
                 own_profile_edit = (request.method == "PATCH" and request.url.path ==
                                     f"/api/identity-cards/profile/{payload.get('user_id')}")
-                if request.url.path not in allowed and not attendance_request and not own_profile_edit and not request.url.path.startswith("/static/"):
+                if request.url.path not in allowed and not attendance_request and not own_profile_edit and not request.url.path.startswith("/static/") and not request.url.path.startswith("/api/outlet360/"):
                     return JSONResponse(
                         status_code=403,
                         content={"detail": "Brand Promotor access is limited to Home and Attendance."},
@@ -2571,6 +2574,12 @@ def app_home_page():
 @app.get("/attendance.html")
 def attendance_page():
     return serve_html("static/attendance.html")
+
+
+@app.get("/outlet360")
+@app.get("/outlet360.html")
+def outlet360_page():
+    return serve_html("static/outlet360.html")
 
 
 @app.get("/price-list")

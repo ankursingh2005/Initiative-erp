@@ -4,6 +4,7 @@
   if (!stage) return;
   const descriptions = {
     'Attendance': 'Check in and keep track of your workdays',
+    'Outlet360': 'Daily outlet updates, photos and operations',
     'Identity Card': 'View your employee identity card',
     'Schemes': 'Explore schemes and manage claims',
     'Purchase Orders': 'Manage orders and track receiving',

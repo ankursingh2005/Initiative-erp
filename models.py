@@ -4,6 +4,39 @@ from datetime import datetime
 from database import Base
 
 
+class OutletReport(Base):
+    __tablename__ = "outlet360_reports"
+    id = Column(Integer, primary_key=True)
+    store_id = Column(Integer, ForeignKey("stores.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    report_date = Column(Date, nullable=False, index=True)
+    kind = Column(String(20), nullable=False)
+    submitted_at = Column(DateTime, nullable=False)
+    details = Column(Text, nullable=False)
+
+
+class OutletPhoto(Base):
+    __tablename__ = "outlet360_photos"
+    id = Column(Integer, primary_key=True)
+    report_id = Column(Integer, ForeignKey("outlet360_reports.id"), nullable=False, index=True)
+    image = Column(LargeBinary, nullable=False)
+
+
+class OutletComplaint(Base):
+    __tablename__ = "outlet360_complaints"
+    id = Column(Integer, primary_key=True)
+    store_id = Column(Integer, ForeignKey("stores.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    title = Column(String(160), nullable=False)
+    description = Column(Text, nullable=False)
+    priority = Column(String(20), nullable=False)
+    status = Column(String(20), nullable=False, default="Open")
+    resolution = Column(Text, nullable=False, default="")
+    created_at = Column(DateTime, nullable=False)
+    updated_at = Column(DateTime, nullable=False)
+    updated_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+
+
 class HomeAdvertisement(Base):
     __tablename__ = "home_advertisement"
     id = Column(Integer, primary_key=True)

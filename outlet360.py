@@ -1,0 +1,175 @@
+"""Authenticated, outlet-scoped daily operations and complaint reporting."""
+import base64
+import binascii
+import json
+from datetime import date, datetime, timedelta, timezone
+from io import BytesIO
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel, Field
+from PIL import Image, UnidentifiedImageError
+from sqlalchemy.orm import Session
+
+import auth
+import models
+from database import get_db
+from attendance_history import is_weekoff
+
+router = APIRouter(prefix="/api/outlet360", tags=["Outlet360"])
+IST = timezone(timedelta(hours=5, minutes=30))
+GLOBAL_ROLES = {"Admin", "Owner", "HR", "CEO", "Director", "MISExecutive"}
+MANAGERS = GLOBAL_ROLES | {"CategoryManager", "AsstSalesManager", "Supervisor"}
+
+
+def now():
+    return datetime.now(IST).replace(tzinfo=None)
+
+
+def stores_for(db, user):
+    query = db.query(models.Store).filter(models.Store.status == "Active")
+    if user.role not in GLOBAL_ROLES:
+        query = query.filter(models.Store.id == user.store_id)
+    return query.order_by(models.Store.name).all()
+
+
+def check_store(db, user, store_id):
+    if store_id not in {s.id for s in stores_for(db, user)}:
+        raise HTTPException(403, "You can only access your assigned active outlet.")
+
+
+class ReportInput(BaseModel):
+    store_id: int
+    kind: Literal["Opening", "Display", "Cleanliness", "Closing"]
+    event_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    cleanliness: Literal["Good", "Needs attention", "Poor"]
+    led_working: bool
+    products_arranged: bool
+    price_tags: bool
+    entrance_clean: bool
+    counters_clean: bool
+    floor_clean: bool
+    power_off: bool = False
+    locked: bool = False
+    notes: str = Field(default="", max_length=2000)
+    photos: list[str] = Field(min_length=1, max_length=4)
+
+
+class ComplaintInput(BaseModel):
+    store_id: int
+    title: str = Field(min_length=3, max_length=160)
+    description: str = Field(min_length=3, max_length=2000)
+    priority: Literal["Normal", "High", "Urgent"] = "Normal"
+
+
+class ComplaintUpdate(BaseModel):
+    status: Literal["Open", "In progress", "Resolved"]
+    resolution: str = Field(default="", max_length=2000)
+
+
+def decode_photo(value):
+    if len(value) > 2_800_000 or not value.startswith("data:image/jpeg;base64,"):
+        raise HTTPException(422, "Capture a JPEG photo smaller than 2 MB.")
+    try:
+        raw = base64.b64decode(value.split(",", 1)[1], validate=True)
+        with Image.open(BytesIO(raw)) as image:
+            if image.format != "JPEG" or image.width * image.height > 16_000_000:
+                raise ValueError("Invalid image")
+            image.verify()
+        with Image.open(BytesIO(raw)) as image:
+            image.thumbnail((1600, 1600))
+            output = BytesIO()
+            image.convert("RGB").save(output, "JPEG", quality=82)
+            return output.getvalue()
+    except (ValueError, binascii.Error, UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        raise HTTPException(422, "Invalid photo. Please capture it again.")
+
+
+@router.get("/bootstrap")
+def bootstrap(db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
+    return {"stores": [{"id": s.id, "name": s.name} for s in stores_for(db, user)],
+            "can_manage": user.role in MANAGERS, "today": now().date().isoformat()}
+
+
+@router.get("/dashboard")
+def dashboard(store_id: int, day: date, db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
+    check_store(db, user, store_id)
+    employees = db.query(models.User).filter(models.User.store_id == store_id,
+        models.User.status == "Active", models.User.erp_deleted == False,
+        models.User.role != "EMSManual").all()
+    ids = [e.id for e in employees]
+    present = {r.user_id for r in db.query(models.AttendanceRecord).filter(
+        models.AttendanceRecord.user_id.in_(ids), models.AttendanceRecord.attendance_date == day,
+        models.AttendanceRecord.checkin_at.isnot(None)).all()}
+    leave = {r.user_id for r in db.query(models.AttendanceLeave).filter(
+        models.AttendanceLeave.user_id.in_(ids), models.AttendanceLeave.leave_date == day).all()} - present
+    weekly_off = sum(1 for e in employees if e.id not in present and e.id not in leave and is_weekoff(e, day))
+    reports = db.query(models.OutletReport).filter(models.OutletReport.store_id == store_id,
+        models.OutletReport.report_date == day).order_by(models.OutletReport.id.desc()).all()
+    names = dict(db.query(models.User.id, models.User.username).all())
+    photos = db.query(models.OutletPhoto.id, models.OutletPhoto.report_id).filter(
+        models.OutletPhoto.report_id.in_([r.id for r in reports])).all()
+    complaints = db.query(models.OutletComplaint).filter(models.OutletComplaint.store_id == store_id).order_by(
+        models.OutletComplaint.id.desc()).all()
+    return {"attendance": {"total": len(ids), "present": len(present), "weekly_off": weekly_off,
+                "leave": len(leave), "not_checked_in": len(ids) - len(present) - weekly_off - len(leave)},
+        "reports": [{"id": r.id, "kind": r.kind, "submitted_at": r.submitted_at.isoformat(),
+            "submitted_by": names.get(r.user_id, "Employee"), "details": json.loads(r.details),
+            "photos": [p.id for p in photos if p.report_id == r.id]} for r in reports],
+        "complaints": [{"id": c.id, "title": c.title, "description": c.description,
+            "priority": c.priority, "status": c.status, "resolution": c.resolution,
+            "created_at": c.created_at.isoformat(), "updated_at": c.updated_at.isoformat(),
+            "submitted_by": names.get(c.user_id, "Employee")} for c in complaints]}
+
+
+@router.post("/reports", status_code=201)
+def create_report(data: ReportInput, db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
+    check_store(db, user, data.store_id)
+    images = [decode_photo(p) for p in data.photos]
+    stamp = now()
+    details = data.model_dump(exclude={"store_id", "kind", "photos"})
+    report = models.OutletReport(store_id=data.store_id, user_id=user.id, kind=data.kind,
+        report_date=stamp.date(), submitted_at=stamp, details=json.dumps(details))
+    db.add(report)
+    db.flush()
+    db.add_all([models.OutletPhoto(report_id=report.id, image=img) for img in images])
+    db.commit()
+    return {"id": report.id, "day": stamp.date().isoformat()}
+
+
+@router.get("/photos/{photo_id}")
+def photo(photo_id: int, db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
+    photo = db.get(models.OutletPhoto, photo_id)
+    if not photo:
+        raise HTTPException(404, "Photo not found")
+    report = db.get(models.OutletReport, photo.report_id)
+    check_store(db, user, report.store_id)
+    return Response(photo.image, media_type="image/jpeg", headers={"Cache-Control": "private, no-store"})
+
+
+@router.post("/complaints", status_code=201)
+def create_complaint(data: ComplaintInput, db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
+    check_store(db, user, data.store_id)
+    if len(data.title.strip()) < 3 or len(data.description.strip()) < 3:
+        raise HTTPException(422, "Enter a complaint title and description.")
+    stamp = now()
+    item = models.OutletComplaint(**data.model_dump(), user_id=user.id, created_at=stamp, updated_at=stamp)
+    db.add(item)
+    db.commit()
+    return {"id": item.id}
+
+
+@router.patch("/complaints/{complaint_id}")
+def update_complaint(complaint_id: int, data: ComplaintUpdate, db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
+    item = db.get(models.OutletComplaint, complaint_id)
+    if not item:
+        raise HTTPException(404, "Complaint not found")
+    check_store(db, user, item.store_id)
+    if user.role not in MANAGERS:
+        raise HTTPException(403, "Only managers can update complaints.")
+    if data.status == "Resolved" and len(data.resolution.strip()) < 3:
+        raise HTTPException(422, "Add a resolution note before closing this complaint.")
+    item.status, item.resolution = data.status, data.resolution.strip()
+    item.updated_at, item.updated_by = now(), user.id
+    db.commit()
+    return {"id": item.id, "status": item.status}

@@ -31,3 +31,24 @@ body{background:#f5f7fc;background-image:radial-gradient(ellipse at 95% 0%,#e8ed
 @media(max-width:560px){.content-head{padding:22px 20px;border-radius:18px;gap:18px}.content-head h1{font-size:25px;letter-spacing:-.7px}.content-head p{font-size:12px}.home-eyebrow{font-size:9px;letter-spacing:1.4px}.content-head .ads-button{min-height:40px;padding:9px 16px}.home-tool-grid{grid-template-columns:1fr 1fr}.home-tool-card{position:relative;flex-direction:column;gap:12px;padding:16px;min-height:156px;border-radius:13px}.home-tool-arrow{position:absolute;top:17px;right:14px}.home-tool-copy strong{font-size:12px}.home-tool-copy>span{font-size:10px}.home-section-heading h2{font-size:20px}.um-card{padding:18px}.um-header-actions{gap:5px}.um-download-btn{padding:8px 10px}.infinity-stage{max-height:180px;margin-bottom:24px}.home-ad .home-ad-heading h2{font-size:19px}}
 html.mobile-device .home-tool-grid{grid-template-columns:repeat(2,minmax(0,1fr))}html.mobile-device .content-head{padding:22px 18px;border-radius:18px}html.mobile-device .content-head h1{font-size:25px}html.mobile-device .infinity-stage{min-height:170px;max-height:200px;margin-bottom:24px}html.mobile-device .um-card{padding:20px 16px}
 @media(prefers-reduced-motion:reduce){.home-tool-card,.ads-button{transition:none}.home-tool-card:hover,.ads-button:hover{transform:none}.dino-battle *{animation:none!important}.initiative-reveal{opacity:1;visibility:visible}.initiative-reveal span{opacity:1;transform:none}}
+
+/* Stronger contrast for project navigation. */
+.sidebar .nav-item{color:#24324a;font-weight:700}
+.sidebar .nav-item svg{color:var(--nav-color,#34445f);stroke-width:2.2}
+.sidebar .nav-item.active{background:#dce7ff;border-color:#bfd1ff;color:#103fa7;box-shadow:inset 3px 0 0 #155eef}
+.sidebar .nav-item.active svg{color:#104ac9}
+.sidebar .nav-item:hover{background:color-mix(in srgb,var(--nav-color,#155eef) 15%,#fff);color:#14223b;border-color:color-mix(in srgb,var(--nav-color,#155eef) 20%,#fff)}
+.sidebar .nav-item.n-dash{--nav-color:#124ed1}
+.sidebar .nav-item.n-attendance{--nav-color:#38465d}
+.sidebar .nav-item.n-outlet360{--nav-color:#087f8c}
+.sidebar .nav-item.n-identity{--nav-color:#007c78}
+.sidebar .nav-item.n-scheme{--nav-color:#1551d5}
+.sidebar .nav-item.n-po{--nav-color:#007f79}
+.sidebar .nav-item.n-ai{--nav-color:#c75c00}
+.sidebar .nav-item.n-dp{--nav-color:#007d56}
+.sidebar .nav-item.n-price{--nav-color:#a46105}
+.sidebar .nav-item.n-age{--nav-color:#d11f32}
+.sidebar .nav-item.n-calc{--nav-color:#c51666}
+.sidebar .nav-item.n-incentive{--nav-color:#087447}
+.sidebar .nav-item.n-ems{--nav-color:#205c48}
+.sidebar .nav-item.n-um{--nav-color:#6630c5}
