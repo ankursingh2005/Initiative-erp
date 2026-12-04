@@ -46,7 +46,7 @@ test('month input loads immediately and ignores a slower previous month response
 test('distribution renders all 20 cells, leading-zero bank account and totals',()=>{
  const {nodes}=setup(),html=nodes.get('distributionRows').innerHTML;
  assert.equal((html.match(/<td\b/g)||[]).length,20);assert.match(html,/000123456789/);assert.match(html,/SBIN0001234/);assert.match(html,/data-dist-input="other_allowances"/);assert.match(html,/data-dist-save="1"/);
- assert.equal(nodes.get('distributionCount').textContent,1);assert.equal(nodes.get('distributionNet').textContent,new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(16137.98));
+ assert.equal(nodes.get('distributionCount').textContent,1);assert.equal(nodes.get('distributionNet').textContent,new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:0}).format(16137.98));
 });
 test('editing allowances updates calculated cells and saves only monthly inputs',async()=>{
  const {context,nodes,listeners,element}=setup(),cells=new Map();
@@ -55,7 +55,7 @@ test('editing allowances updates calculated cells and saves only monthly inputs'
  const allowance={...element(),value:'2000.00',dataset:{distInput:'other_allowances'},closest:()=>row};
  const advance={...element(),value:'100.00',dataset:{distInput:'staff_advance'},closest:()=>row};
  for(const fn of listeners.input||[])fn({target:{closest:selector=>selector==='[data-dist-input]'?allowance:null}});
- assert.equal(cells.get('[data-dist-value="net_amount"]').textContent,new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(18122.98));
+ assert.equal(cells.get('[data-dist-value="net_amount"]').textContent,new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:0}).format(18122.98));
  assert.equal(cells.get('[data-dist-status]').textContent,'Saving...');
  vm.runInContext(`globalThis.saved=null;api=async(path,options)=>{saved={path,body:JSON.parse(options.body)};return {message:'Saved'};};refresh=async()=>{};`,context);
  context.document.querySelector=()=>row;
@@ -381,7 +381,7 @@ test('net salary headline equals IDS and Total Salary net even when legacy previ
  assert.notEqual(nodes.get('netTotal').textContent,before);
  assert.equal(nodes.get('netTotal').textContent,nodes.get('idsNet').textContent);
  vm.runInContext("$('search').value='No matching employee';renderIDS();renderTotalSalary();",context);
- assert.equal(nodes.get('netTotal').textContent,new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(0));
+ assert.equal(nodes.get('netTotal').textContent,new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:0}).format(0));
 });
 
 

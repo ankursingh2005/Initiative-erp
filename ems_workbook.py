@@ -78,7 +78,7 @@ def build_salary_workbook(month, ids_rows, weekoff_rows, provisional=False):
                 cell.alignment = Alignment(horizontal='center', vertical='center')
                 cell.border = table_border
                 if cell.row >= 4 and cell.column in money_columns:
-                    cell.number_format = '#,##0.00;[Red](#,##0.00);"-"'
+                    cell.number_format = '#,##0;[Red](#,##0);"-"'
                 if cell.row in (1, 3, sheet.max_row):
                     cell.font = Font(bold=True, color='FFFFFF' if cell.row == 3 else '153349')
                     cell.fill = PatternFill('solid', fgColor='19485A' if cell.row == 3 else 'EAF3F5')
@@ -92,7 +92,7 @@ def build_salary_workbook(month, ids_rows, weekoff_rows, provisional=False):
                 if value is None:
                     return ''
                 if column in money_columns and isinstance(value, (int, float)):
-                    return f'{value:,.2f}'
+                    return f'{value:,.0f}'
                 return str(value)
             data_width = max((len(display(value)) for value in values), default=0)
             longest_word = max(map(len, header.split()), default=0)

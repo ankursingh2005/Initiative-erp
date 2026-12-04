@@ -1,7 +1,7 @@
 'use strict';
 const base = location.pathname.startsWith('/erp/') ? '/erp' : '';
 const $ = id => document.getElementById(id);
-const money = v => new Intl.NumberFormat('en-IN', {style:'currency',currency:'INR'}).format((v || 0)/100);
+const money = v => new Intl.NumberFormat('en-IN', {style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:0}).format((v || 0)/100);
 const esc = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const groups = {ids_emp:'IDS EMP',ac_retails:'AC Retail',ac_projects:'AC Projects'};
 let state = {rows:[],profiles:[],earnings:[],records:[]}, selected = null, loading = false;
@@ -238,7 +238,7 @@ function salaryReportRows(category=''){
  const profile=state.profiles.filter(p=>p.user_id===employee.user_id&&p.effective_month<=state.month).sort((a,b)=>b.effective_month.localeCompare(a.effective_month))[0];
  const availed=employee.weekoff_availed??employee.counts.weekoff,credit=Math.max(0,4-availed);
  const gross=profile?profile.basic+profile.allowances:0,pay=Math.round(gross*credit/30),incentive=profile?.setup_incentive||0;
- return [employee.employee_id,employee.name,groups[employee.category],employee.employment_category||'Not set',state.month,employee.counts.absent||0,employee.counts.present||0,availed,credit,...(profile?[gross,pay,incentive,employee.employment_category==='Regular'?employee.net:pay+incentive].map(v=>(v/100).toFixed(2)):['','','','']),employee.counts.present,employee.counts.weekoff,employee.counts.leave,profile?'Saved':'Setup needed'];
+ return [employee.employee_id,employee.name,groups[employee.category],employee.employment_category||'Not set',state.month,employee.counts.absent||0,employee.counts.present||0,availed,credit,...(profile?[gross,pay,incentive,employee.employment_category==='Regular'?employee.net:pay+incentive].map(v=>Math.round(v/100)):['','','','']),employee.counts.present,employee.counts.weekoff,employee.counts.leave,profile?'Saved':'Setup needed'];
  });
  return [headers,...report];
 }
