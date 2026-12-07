@@ -227,3 +227,12 @@ class EMSEmployeeName(Base):
     display_name = Column(String(150), nullable=False)
     updated_by = Column(Integer, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+
+
+class EMSWeekoffDeduction(Base):
+    __tablename__ = 'ems_weekoff_deductions'
+    user_id = Column(Integer, ForeignKey('users.id'), primary_key=True)
+    month = Column(String(7), primary_key=True)
+    amount = Column(BigInteger, nullable=False, default=0)
+    updated_by = Column(Integer, ForeignKey('users.id'), nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)

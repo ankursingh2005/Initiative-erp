@@ -9,7 +9,7 @@ IDS_HEADERS = ['Employee ID', 'Employee Name', 'Branch', 'Category', 'Absent',
     'Actual Gross Earning', 'EPF Employee Contribution', 'ESIC Employee Contribution',
     'Staff Advance & Deduction', 'Total Deductions', 'Net Amount', 'Account No.', 'IFSC Code']
 WEEKOFF_HEADERS = ['Employee ID', 'Employee Name', 'Branch', 'Category', 'Total W/O',
-    'W/O Availed', 'W/O Credit', 'Gross Salary', 'W/O Credit Pay', 'Incentive', 'Amount Payable']
+    'W/O Availed', 'W/O Credit', 'Gross Salary', 'W/O Credit Pay', 'Incentive', 'Amount Payable', 'Deduction']
 
 TOTAL_SALARY_HEADERS = ['Emp ID', 'Emp Name', 'Absent', 'Working Days',
     'Weekoff Credit', 'NET AMOUNT', 'W/O & INCENTIVE', 'Total Salary']
@@ -38,6 +38,7 @@ def build_salary_workbook(month, ids_rows, weekoff_rows, provisional=False):
     workbook = Workbook()
     workbook.remove(workbook.active)
     total_rows = total_salary_rows(ids_rows, weekoff_rows)
+    has_deductions = any(len(row) == 12 for row in weekoff_rows)
     category_rows = {
         category: [total for ids, total in zip(ids_rows, total_rows)
                    if str(ids[3] or '').strip().casefold() == category.casefold()]
@@ -45,7 +46,7 @@ def build_salary_workbook(month, ids_rows, weekoff_rows, provisional=False):
     }
     for name, title, headers, rows, money_columns in (
         ('IDS', 'IDS - Phase 1 Salary', IDS_HEADERS, ids_rows, range(8, 22)),
-        ('W-O & Incentive', 'W/O & Incentive - Phase 2', WEEKOFF_HEADERS, weekoff_rows, range(8, 12)),
+        ('W-O & Incentive', 'W/O & Incentive - Phase 2', WEEKOFF_HEADERS if has_deductions else WEEKOFF_HEADERS[:-1], [list(row) + ([0] if has_deductions and len(row) == 11 else []) for row in weekoff_rows], range(8, 13 if has_deductions else 12)),
         ('Total Salary', 'Total Salary', TOTAL_SALARY_HEADERS, total_rows, range(6, 9)),
         ('Contract', 'Contract - Total Salary', TOTAL_SALARY_HEADERS, category_rows['Contract'], range(6, 9)),
         ('Regular', 'Regular - Total Salary', TOTAL_SALARY_HEADERS, category_rows['Regular'], range(6, 9)),

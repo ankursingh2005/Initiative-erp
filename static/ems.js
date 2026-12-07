@@ -487,7 +487,7 @@ function currentTotalSalaryRows(){
 function renderTotalSalary(){
  const roundedMoney=v=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:0,maximumFractionDigits:0}).format(Math.round((v||0)/100));
  const rows=currentTotalSalaryRows(),saved=rows.filter(r=>r.profile_id),sum=key=>saved.reduce((n,r)=>n+(r[key]??0),0);
- $('totalSalaryRows').innerHTML=rows.map(r=>cells([esc(r.employee_id||''),'<b>'+esc(r.name)+'</b>'+(r.missing_attendance?'<small>Attendance incomplete</small>':'')+(r.attendance_pending?'<small>Attendance saving; provisional totals</small>':'')+(distributionDrafts.has(distributionKey(r.user_id))||weekoffDrafts.has(state.month+':'+r.user_id)?'<small>Unsaved inputs</small>':''),r.absent??0,r.working_days??0,r.weekoff_credit,...['net_amount','amount_payable','total_salary'].map(k=>r.profile_id?(k==='total_salary'?roundedMoney(r[k]):money(r[k])):'Setup needed')])).join('')||empty(8);
+ $('totalSalaryRows').innerHTML=rows.map(r=>cells([esc(r.employee_id||''),'<b>'+esc(r.name)+'</b>'+(r.missing_attendance?'<small>Attendance incomplete</small>':'')+(r.attendance_pending?'<small>Attendance saving; provisional totals</small>':'')+(distributionDrafts.has(distributionKey(r.user_id))||deductionDrafts.has(state.month+':'+r.user_id)||weekoffDrafts.has(state.month+':'+r.user_id)?'<small>Unsaved inputs</small>':''),r.absent??0,r.working_days??0,r.weekoff_credit,...['net_amount','amount_payable','total_salary'].map(k=>r.profile_id?(k==='total_salary'?roundedMoney(r[k]):money(r[k])):'Setup needed')])).join('')||empty(8);
  $('totalSalaryTotals').innerHTML=cells(['Total','','','','',money(sum('net_amount')),money(sum('amount_payable')),roundedMoney(saved.reduce((n,r)=>n+Math.round((r.total_salary||0)/100)*100,0))]);
  $('totalSalaryNote').textContent=(state.month||'')+' | '+(state.closed_month?'Closed month':'Provisional: month not closed')+' | Total Salary = Net Amount (IDS) + Amount Payable (W/O & Incentive)';
 }
@@ -530,9 +530,9 @@ function salaryWorkbookPayload(category){
  const ids=currentDistributionRows(category),employees=new Map(filtered(category).map(r=>[r.user_id,r])),weekoff=new Map(currentWeekoffRows(category).map(r=>[r.user_id,r]));
  const identity=r=>{const e=employees.get(r.user_id);return [e.employee_id||'',r.name,e.outlet||'',e.employment_category||groups[e.category]||''];};
  const textKeys=new Set(['account_no','ifsc_code']),dayKeys=new Set(['absent','no_of_days','working_days']);
- return {month:state.month,provisional:!state.closed_month||ids.some(r=>!r.profile_id||r.missing_attendance||r.attendance_pending||attendanceTotalDrafts.has(state.month+':'+r.user_id)||distributionDrafts.has(distributionKey(r.user_id))||weekoffDrafts.has(state.month+':'+r.user_id)),
+ return {month:state.month,provisional:!state.closed_month||ids.some(r=>!r.profile_id||r.missing_attendance||r.attendance_pending||attendanceTotalDrafts.has(state.month+':'+r.user_id)||distributionDrafts.has(distributionKey(r.user_id))||deductionDrafts.has(state.month+':'+r.user_id)||weekoffDrafts.has(state.month+':'+r.user_id)),
  ids_rows:ids.map(r=>[...identity(r),...distributionKeys.map(k=>textKeys.has(k)?String(r[k]??''):dayKeys.has(k)?r[k]:r.profile_id?r[k]/100:null)]),
- weekoff_rows:ids.map(r=>{const w=weekoff.get(r.user_id);return [...identity(r),4,w.weekoff_availed,w.credit,...[w.gross,w.pay,w.incentive,w.payable].map(v=>r.profile_id?v/100:null)];})};
+ weekoff_rows:ids.map(r=>{const w=weekoff.get(r.user_id);return [...identity(r),4,w.weekoff_availed,w.credit,...[w.gross,w.pay,w.incentive,w.payable,w.deduction].map(v=>r.profile_id?v/100:null)];})};
 }
 let workbookDownloading=false;
 async function downloadSalaryWorkbook(category){
@@ -671,10 +671,11 @@ async function saveAttendanceSheet(automatic=false){
  if((attendanceDrafts.size||attendanceTotalDrafts.size)&&[...attendanceDrafts.values()].every(d=>d.status)&&[...attendanceTotalDrafts.values()].every(d=>d.valid)&&attendanceSaveAgain){attendanceSaveAgain=false;attendanceSaveTimer=setTimeout(()=>saveAttendanceSheet(true),700);}
 }
 $('saveAttendanceSheet').onclick=()=>saveAttendanceSheet();
-window.addEventListener('beforeunload',event=>{if(attendanceDrafts.size||attendanceTotalDrafts.size||weekoffDrafts.size){event.preventDefault();event.returnValue='';}});
-setInterval(()=>{if(!document.hidden&&!document.querySelector('dialog[open]')&&!document.querySelector('input:focus,select:focus')&&!distributionDrafts.size&&!attendanceDrafts.size&&!attendanceTotalDrafts.size&&!weekoffDrafts.size)refresh();},60000);
+window.addEventListener('beforeunload',event=>{if(attendanceDrafts.size||attendanceTotalDrafts.size||(weekoffDrafts.size||deductionDrafts.size)){event.preventDefault();event.returnValue='';}});
+setInterval(()=>{if(!document.hidden&&!document.querySelector('dialog[open]')&&!document.querySelector('input:focus,select:focus')&&!distributionDrafts.size&&!attendanceDrafts.size&&!attendanceTotalDrafts.size&&!(weekoffDrafts.size||deductionDrafts.size))refresh();},60000);
 
 
+const deductionDrafts=new Map(),deductionTimers=new Map(),deductionSaving=new Set();
 const weekoffDrafts=new Map();
 function weekoffValues(totalEarning,availed,incentive){
  const credit=Math.max(0,4-availed),pay=Math.sign(totalEarning*credit)*Math.round(Math.abs(totalEarning*credit)/30);
@@ -684,17 +685,18 @@ function currentWeekoffRows(category){
  const distribution=new Map(currentDistributionRows(category).map(r=>[r.user_id,r]));
  return filtered(category).map(r=>{
  const d=distribution.get(r.user_id),saved=(state.weekoffIncentives||[]).find(i=>i.user_id===r.user_id),draft=weekoffDrafts.get(state.month+':'+r.user_id);
+ const deduction=deductionDrafts.get(state.month+':'+r.user_id)??saved?.deduction??0;
  const incentive=draft??saved?.incentive??0,gross=d?.actual_gross_earning??0,earning=d?.total_earning??0,availed=d?.weekoff_availed??r.counts?.weekoff??0;
- return {...r,gross,incentive,monthly_incentive:saved?.source==='monthly',manual_override:!!saved?.manual_override,monthly_amount:saved?.monthly_amount,attendance_pending:d?.attendance_pending,weekoff_availed:availed,...weekoffValues(earning,availed,incentive)};
+ return {...r,gross,incentive,deduction,monthly_incentive:saved?.source==='monthly',manual_override:!!saved?.manual_override,monthly_amount:saved?.monthly_amount,attendance_pending:d?.attendance_pending,weekoff_availed:availed,...weekoffValues(earning,availed,incentive-deduction)};
  });
 }
 function renderWeekoffTotals(){
  const rows=currentWeekoffRows(),sum=key=>rows.reduce((s,r)=>s+r[key],0);
- $('weekoffTotals').innerHTML=cells(['Total','','','',money(sum('gross')),money(sum('pay')),money(sum('incentive')),money(sum('payable')),'']);
+ $('weekoffTotals').innerHTML=cells(['Total','','','',money(sum('gross')),money(sum('pay')),money(sum('incentive')),money(sum('payable')),money(sum('deduction')),'']);
  renderTotalSalary();
 }
 function renderWeekoffTable(){
- $('weekoffRows').innerHTML=currentWeekoffRows().map(r=>'<tr data-weekoff-user="'+r.user_id+'"><td><b>'+esc(r.name)+'</b><small>'+esc(r.employee_id)+'</small></td><td>4</td><td>'+r.weekoff_availed+'</td><td>'+r.credit+'</td><td>'+money(r.gross)+'</td><td>'+money(r.pay)+'</td><td><input type="number" min="0" max="10000000" step="0.01" aria-label="Incentive for '+esc(r.name)+'" data-weekoff-incentive="'+r.user_id+'" value="'+(r.incentive/100).toFixed(2)+'"></td><td data-weekoff-payable>'+money(r.payable)+'</td><td><button type="button" data-weekoff-save="'+r.user_id+'">Save</button>'+(r.manual_override?' <button type="button" data-weekoff-reset="'+r.user_id+'">Use monthly</button>':'')+'<small data-weekoff-status>'+(weekoffDrafts.has(state.month+':'+r.user_id)?'Unsaved incentive':r.manual_override?'Adjusted incentive'+(r.monthly_amount!=null?' (Monthly: '+money(r.monthly_amount)+')':''):r.monthly_incentive?'From Monthly Incentive':r.attendance_pending?'Attendance saving; provisional totals':'')+'</small></td></tr>').join('')||empty(9);
+ $('weekoffRows').innerHTML=currentWeekoffRows().map(r=>'<tr data-weekoff-user="'+r.user_id+'"><td><b>'+esc(r.name)+'</b><small>'+esc(r.employee_id)+'</small></td><td>4</td><td>'+r.weekoff_availed+'</td><td>'+r.credit+'</td><td>'+money(r.gross)+'</td><td>'+money(r.pay)+'</td><td><input type="number" min="0" max="10000000" step="0.01" aria-label="Incentive for '+esc(r.name)+'" data-weekoff-incentive="'+r.user_id+'" value="'+(r.incentive/100).toFixed(2)+'"></td><td data-weekoff-payable>'+money(r.payable)+'</td><td><input type="number" min="0" max="10000000" step="0.01" aria-label="Deduction for '+esc(r.name)+'" data-weekoff-deduction="'+r.user_id+'" value="'+(r.deduction/100).toFixed(2)+'"><small data-deduction-status></small></td><td><button type="button" data-weekoff-save="'+r.user_id+'">Save</button>'+(r.manual_override?' <button type="button" data-weekoff-reset="'+r.user_id+'">Use monthly</button>':'')+'<small data-weekoff-status>'+(weekoffDrafts.has(state.month+':'+r.user_id)?'Unsaved incentive':r.manual_override?'Adjusted incentive'+(r.monthly_amount!=null?' (Monthly: '+money(r.monthly_amount)+')':''):r.monthly_incentive?'From Monthly Incentive':r.attendance_pending?'Attendance saving; provisional totals':'')+'</small></td></tr>').join('')||empty(10);
  renderWeekoffTotals();
 }
 $('weekoffRows').addEventListener('input',event=>{
@@ -978,3 +980,35 @@ async function syncMonthlyWeekoff(month){
   renderWeekoffTable();
  }catch(e){message('Monthly Incentive saved. Refresh W/O & Incentive to update its amount: '+e.message,true);}
 }
+
+function deductionStatus(uid,text){
+ const row=document.querySelector('[data-weekoff-user="'+uid+'"]');
+ if(row)row.querySelector('[data-deduction-status]').textContent=text;
+}
+async function saveDeduction(uid,month){
+ const key=month+':'+uid;
+ if(deductionSaving.has(key)||!deductionDrafts.has(key))return;
+ const value=deductionDrafts.get(key);deductionSaving.add(key);
+ try{
+  await api('/weekoff-deductions/'+uid,{method:'PUT',body:JSON.stringify({month,deduction:(value/100).toFixed(2)})});
+  if(state.month===month){
+   let saved=state.weekoffIncentives.find(r=>r.user_id===uid);
+   if(!saved){saved={user_id:uid};state.weekoffIncentives.push(saved);}saved.deduction=value;
+  }
+  if(deductionDrafts.get(key)===value){deductionDrafts.delete(key);if(state.month===month)deductionStatus(uid,'Saved');}
+ }catch(error){if(state.month===month)deductionStatus(uid,'Save failed: '+error.message+'; edit to retry');}
+ finally{deductionSaving.delete(key);}
+ if(deductionDrafts.has(key)&&deductionDrafts.get(key)!==value)saveDeduction(uid,month);
+}
+$('weekoffRows').addEventListener('input',event=>{
+ const input=event.target;if(!input.matches('[data-weekoff-deduction]'))return;
+ const uid=Number(input.dataset.weekoffDeduction),month=state.month,key=month+':'+uid;
+ clearTimeout(deductionTimers.get(key));
+ try{
+  input.setCustomValidity('');const value=input.value===''?0:parseDistributionAmount(input);
+  deductionDrafts.set(key,value);
+  input.closest('tr').querySelector('[data-weekoff-payable]').textContent=money(currentWeekoffRows().find(r=>r.user_id===uid).payable);
+  renderWeekoffTotals();deductionStatus(uid,'Saving...');
+  deductionTimers.set(key,setTimeout(()=>saveDeduction(uid,month),600));
+ }catch(error){input.setCustomValidity(error.message);deductionStatus(uid,error.message);}
+});

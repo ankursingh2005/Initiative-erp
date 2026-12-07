@@ -330,12 +330,12 @@ def salary_workbook(payload: SalaryWorkbookInput, user=Depends(manager)):
     if len(payload.ids_rows) != len(payload.weekoff_rows):
         raise HTTPException(422, 'Both salary sheets must contain the same employees')
     for rows, width, money_columns in ((payload.ids_rows, 23, range(7, 21)),
-                                       (payload.weekoff_rows, 11, range(7, 11))):
+                                       (payload.weekoff_rows, (11, 12), range(7, 12))):
         for row in rows:
-            if len(row) != width or any(isinstance(value, str) and len(value) > 300 for value in row):
+            if len(row) not in (width if isinstance(width, tuple) else (width,)) or any(isinstance(value, str) and len(value) > 300 for value in row):
                 raise HTTPException(422, 'Invalid salary worksheet row')
             for column in money_columns:
-                value = row[column]
+                value = row[column] if column < len(row) else None
                 if value is not None and (not isinstance(value, (int, float)) or not math.isfinite(value)):
                     raise HTTPException(422, 'Salary amounts must be finite numbers')
     if [row[0] for row in payload.ids_rows] != [row[0] for row in payload.weekoff_rows]:
@@ -1049,7 +1049,7 @@ def permanently_delete_ems_employee(user_id: int, payload: EMSPermanentDeletion,
     for actions, targets in audit_groups:
         db.query(M.EMSAudit).filter(M.EMSAudit.action.in_(actions),
             M.EMSAudit.target.in_([str(value) for value in targets])).delete(synchronize_session=False)
-    for model in (M.EMSEmployeeReferenceSalary, M.EMSMonthlyIncentiveAddition, M.EMSWeekoffIncentiveOverride, M.EMSMonthlyIncentivePercentage, M.EMSMonthlyNonSalesSelection, M.EMSMonthlySalesSelection, M.EMSMonthlyIncentiveType, M.EMSEmployeeName, M.EMSManualMonthlyAttendance, M.EMSAttendanceTotals, M.EMSWeekoffIncentive, M.EMSDistributionInput, M.EMSManualAttendance, M.EMSExcludedEmployee, M.EMSLeaveRequest,
+    for model in (M.EMSWeekoffDeduction, M.EMSEmployeeReferenceSalary, M.EMSMonthlyIncentiveAddition, M.EMSWeekoffIncentiveOverride, M.EMSMonthlyIncentivePercentage, M.EMSMonthlyNonSalesSelection, M.EMSMonthlySalesSelection, M.EMSMonthlyIncentiveType, M.EMSEmployeeName, M.EMSManualMonthlyAttendance, M.EMSAttendanceTotals, M.EMSWeekoffIncentive, M.EMSDistributionInput, M.EMSManualAttendance, M.EMSExcludedEmployee, M.EMSLeaveRequest,
                   M.EMSEarning, M.EMSSalaryProfile, M.EMSPayroll):
         db.query(model).filter_by(user_id=user_id).delete(synchronize_session=False)
     # Tombstone prevents an ERP account from automatically reappearing in EMS.
@@ -1209,6 +1209,10 @@ def weekoff_incentives(month: str, db: Session = Depends(get_db), user=Depends(m
     for row in overrides:
         saved[row.user_id] = {**saved.get(row.user_id, {}), 'user_id': row.user_id, 'month': month,
             'incentive': row.incentive, 'manual_override': True}
+    for row in db.query(M.EMSWeekoffDeduction).filter(
+            M.EMSWeekoffDeduction.month == month, M.EMSWeekoffDeduction.user_id.in_(ids)).all():
+        saved[row.user_id] = {**saved.get(row.user_id, {}), 'user_id': row.user_id,
+                              'month': month, 'deduction': row.amount}
     return list(saved.values())
 
 
@@ -1338,3 +1342,24 @@ def save_employee_salary_name(user_id: int, payload: EmployeeSalaryName,
     db.commit()
     return {'message': 'EMS salary name saved. Registered account and login are unchanged.',
             'user_id': user_id, 'name': payload.display_name}
+
+
+class WeekoffDeductionInput(Input):
+    month: str
+    deduction: Decimal = Field(ge=0, le=10000000, decimal_places=2)
+
+
+@router.put('/weekoff-deductions/{user_id}')
+def save_weekoff_deduction(user_id: int, payload: WeekoffDeductionInput,
+                           db: Session = Depends(get_db), user=Depends(manager)):
+    month_bounds(payload.month)
+    lock_employee(db, user_id)
+    row = db.get(M.EMSWeekoffDeduction, (user_id, payload.month))
+    if row is None:
+        row = M.EMSWeekoffDeduction(user_id=user_id, month=payload.month)
+        db.add(row)
+    row.amount = int(payload.deduction * 100)
+    row.updated_by, row.updated_at = user.id, datetime.utcnow()
+    record(db, user, 'weekoff_deduction_saved', user_id, payload.model_dump_json())
+    db.commit()
+    return {'message': 'Deduction saved'}

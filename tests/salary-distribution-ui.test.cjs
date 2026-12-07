@@ -243,7 +243,7 @@ test('Excel payload has both phases, numeric amounts, text accounts and matching
  vm.runInContext(`state.rows[0].employment_category='Regular';state.rows[0].counts={weekoff:2};state.weekoffIncentives=[{user_id:1,incentive:50000}];`,context);
  const payload=vm.runInContext('salaryWorkbookPayload()',context);
  assert.equal(payload.ids_rows.length,1);assert.equal(payload.weekoff_rows.length,1);
- assert.equal(payload.ids_rows[0].length,23);assert.equal(payload.weekoff_rows[0].length,11);
+ assert.equal(payload.ids_rows[0].length,23);assert.equal(payload.weekoff_rows[0].length,12);
  assert.equal(payload.ids_rows[0][0],payload.weekoff_rows[0][0]);
  assert.equal(payload.ids_rows[0][21],'000123456789');
  assert.equal(typeof payload.ids_rows[0][20],'number');
