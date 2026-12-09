@@ -46,3 +46,100 @@ main>*{min-width:0}input,select,textarea{min-width:0}.outlet-card{min-width:0;ov
  .manager-photo-actions{gap:14px;margin-block:18px}.manager-capture-buttons{width:100%;grid-template-columns:minmax(0,1fr)}.manager-capture-buttons button{min-height:48px;width:100%;font-size:15px;padding:12px}.responsibility-row>div{width:100%}.employee-dropdown .assignment-list{max-height:min(260px,45dvh);overscroll-behavior:contain;-webkit-overflow-scrolling:touch}.employee-dropdown summary{min-height:48px}.assignment-list label{min-height:48px}.report-details-row{gap:16px}.report-details-row label{line-height:1.5}.report-details-row input,.report-details-row select{width:100%;min-height:48px;font-size:16px}#cameraArea{width:100%;min-width:0;margin-top:14px}#camera{display:block;width:100%;max-height:45dvh;object-fit:contain}.camera-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.camera-actions button{min-width:0;min-height:48px;padding:10px 8px;white-space:normal;line-height:1.4}#previews{width:100%;margin-block:14px}.photo button{min-height:44px}.capture{margin-block:16px}#submitReport{min-height:48px;font-size:16px}.checks label{font-size:15px;align-items:flex-start;padding-block:8px}.checks input{margin-top:2px}.section-title .pill{align-self:flex-start;max-width:100%;white-space:normal}.record header .pill{white-space:normal;max-width:100%}.tabs{margin-top:20px}.responsibility-panel h2{font-size:21px;line-height:1.35}
 }
 @media(max-width:360px){.camera-actions{grid-template-columns:minmax(0,1fr)}.product-name{font-size:16px}.hero h1{font-size:23px}.outlet-attendance{gap:8px}.outlet-attendance>div{padding:10px}}
+
+/* Compact overview: four laptop columns, two tablet columns, one phone column. */
+#leadership{margin:20px 0}
+#leadership .metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:12px 0}
+#leadership .metric{padding:12px 16px;border-radius:12px}
+#leadership .metric strong{font-size:26px;line-height:1.2}
+#leadership .metric span{font-size:12px;margin-top:4px}
+#leadership .metric:after{display:none}
+.outlet-cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 24px;align-items:stretch}
+.outlet-card{padding:14px;border-radius:12px;gap:8px}
+.outlet-heading{gap:9px;margin-bottom:0}
+.outlet-heading h3{font-size:18px;line-height:1.25;font-weight:750;letter-spacing:-.35px;color:#102e54}
+.outlet-monogram{width:34px;height:34px;border-radius:10px;font-size:13px}
+.outlet-subtitle{font-size:11px;font-weight:600;color:#526780;letter-spacing:.15px}
+.outlet-card .completion{padding:8px 10px;margin:0;border-radius:8px}
+.outlet-card .completion>div{font-size:11px;font-weight:600;color:#455c79}
+.outlet-card progress{height:4px;margin-top:6px}
+.outlet-card p{font-size:12px;line-height:1.5;margin:0;font-weight:500;color:#344b66}
+.outlet-card p b{font-weight:750;color:#173858}
+.outlet-card .assigned-team-summary{padding:8px 10px;margin:0;border-radius:8px}
+.outlet-card .assigned-team-summary p{font-size:12px;margin:0}
+.outlet-card .assigned-team-summary b{display:inline;font-size:11px;letter-spacing:.25px;color:#3e5571;font-weight:750}
+.outlet-card .assigned-team-summary p+p{padding-top:5px;margin-top:5px}
+.outlet-card .chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:0}
+.outlet-card .chips span{min-width:0;font-size:11px;line-height:1.4;padding:5px 6px;border-radius:6px;font-weight:650;color:#14633d;background:#e8f6ee;border-color:#b9dfc9}
+.outlet-card .chips .failed{color:#91500b;background:#fff3dd;border-color:#f0d4a2}
+.outlet-card .outlet-attendance{gap:8px;margin:0}
+.outlet-card .outlet-attendance>div{padding:8px 10px;border-radius:9px}
+.outlet-card .outlet-attendance strong{font-size:25px;font-weight:800;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.outlet-card .outlet-attendance span{font-size:11px;margin-top:3px;line-height:1.35;font-weight:700}
+.outlet-card .attendance-detail{font-size:11px;line-height:1.45;margin:0}
+.outlet-card>button{min-height:44px;padding:8px 12px;font-size:13px;margin-top:auto}
+#leadership .section-title h2{color:#122f54;font-weight:800;letter-spacing:-.6px}
+#leadership .metric strong{font-weight:800;letter-spacing:-.7px;font-variant-numeric:tabular-nums}
+#leadership .metric span{font-weight:650;color:#405570;letter-spacing:.1px}
+#overviewStatus{color:#4d627c;font-weight:500}
+.outlet-card .attendance-detail{color:#4b6079;font-weight:550}
+.outlet-card .attendance-present{color:#076444}
+.outlet-card .attendance-absent{color:#b12c2c}
+@media(max-width:1099px){.outlet-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){
+ #leadership .metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #leadership .metric{padding:10px 12px}
+ #leadership .metric strong{font-size:24px}
+ .outlet-cards{grid-template-columns:minmax(0,1fr);gap:12px}
+ .outlet-card{padding:12px;gap:8px}
+ .outlet-card .completion>div{flex-wrap:wrap}
+ .outlet-card .assigned-team-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .outlet-card .assigned-team-summary b{display:block}
+ .outlet-card .assigned-team-summary p+p{border-top:0;border-left:1px solid #e3eaf4;padding:0 0 0 8px;margin:0}
+}
+
+/* Aligned outlet controls and compact detail panels. */
+.filters{display:grid;grid-template-columns:minmax(200px,1fr) 180px 100px;align-items:end;gap:14px;padding:16px 18px;margin-top:20px;border-radius:12px;box-shadow:none}
+.filters label,.responsibility-row label{font-size:12px;font-weight:650;line-height:1.4;color:#405570}
+.filters input,.filters select{height:44px;min-height:44px;margin-top:6px;padding:8px 12px;font-size:13px;font-weight:500;border-radius:8px}
+.filters button,.responsibility-row>button{height:44px;min-height:44px;padding:8px 14px;font-size:12px;border-radius:8px}
+#metrics{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:16px 0}
+#metrics .metric{display:flex;flex-direction:column;justify-content:center;padding:12px 16px;border-radius:10px;box-shadow:none;min-width:0}
+#metrics .metric:after{display:none}
+#metrics .metric strong{font-size:24px;line-height:1.15;font-weight:750;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+#metrics .metric span{font-size:12px;font-weight:550;line-height:1.4;margin-top:5px;color:#4a5f79}
+.responsibility-panel{padding:18px;margin-top:18px;border-radius:12px}
+.responsibility-panel .section-title{display:block}
+.responsibility-panel .section-title h2{font-size:17px;line-height:1.4;font-weight:700;letter-spacing:-.25px;margin:0}
+#myResponsibilities{font-size:12px;line-height:1.5;font-weight:500;color:#52647a;background:#f5f7fb;border:1px solid #e5ebf3;border-radius:7px;padding:8px 10px;margin:10px 0 14px}
+.responsibility-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 100px;gap:14px;align-items:end}
+.employee-dropdown{margin-top:6px}
+.employee-dropdown summary{height:44px;min-height:44px;padding:8px 12px;font-size:13px;line-height:1.4;font-weight:500;border-radius:8px;color:#344b66}
+.employee-dropdown summary:after{width:7px;height:7px}
+.assignment-list label{font-size:13px;line-height:1.4}
+#assignedTeams:empty{display:none}
+.tabs{gap:6px;margin:18px 0 14px;padding-bottom:8px}
+.tabs button{min-height:40px;font-size:12px;padding:8px 14px;border-radius:8px;box-shadow:none}
+.tab-panel{padding:18px;border-radius:12px}
+.tab-panel .section-title h2,.tab-panel>h2{font-size:18px;line-height:1.4;letter-spacing:-.25px;margin-bottom:4px}
+.tab-panel .section-title p{font-size:12px;margin:0;color:#52647a}
+@media(max-width:760px){
+ .filters{grid-template-columns:minmax(0,1fr) 100px;gap:12px;padding:14px}
+ .filters label:first-child{grid-column:1 / -1}
+ .filters label{width:100%}
+ #metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ #metrics .metric{padding:10px 12px}
+ #metrics .metric strong{font-size:22px}
+ #metrics .metric span{font-size:11px}
+ .responsibility-panel{padding:14px}
+ .responsibility-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .responsibility-row>button{grid-column:1 / -1;width:100%}
+ .employee-dropdown summary{font-size:13px;min-height:44px}
+ .tabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+ .tabs button{min-height:44px;padding:8px 4px;font-size:12px}
+ .tab-panel{padding:14px}
+}
+@media(max-width:400px){
+ #metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .responsibility-row{grid-template-columns:minmax(0,1fr)}
+}

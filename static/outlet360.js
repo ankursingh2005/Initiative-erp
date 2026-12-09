@@ -81,6 +81,24 @@ function renderResponsibilities(data){
  }
  $('assignedTeams').replaceChildren();
 }
+document.addEventListener('click',event=>{
+ document.querySelectorAll('.employee-dropdown[open]').forEach(dropdown=>{
+  const inside=dropdown.contains(event.target);
+  const empty=!dropdown.querySelector('.assignment-list input');
+  if(!inside||empty){
+   dropdown.open=false;
+   // Prevent the summary's default action from reopening an empty dropdown.
+   if(inside&&empty)event.preventDefault();
+  }
+ });
+},true);
+document.addEventListener('keydown',event=>{
+ if(event.key!=='Escape')return;
+ document.querySelectorAll('.employee-dropdown[open]').forEach(dropdown=>{
+  dropdown.open=false;
+  if(dropdown.contains(document.activeElement))dropdown.querySelector('summary').focus();
+ });
+});
 $('responsibilityForm').addEventListener('change',()=>{for(const kind of ['opening','closing']){const selected=Array.from(document.querySelectorAll('#'+kind+'Team input:checked'));$(kind+'Selection').textContent=selected.map(input=>input.closest('label').querySelector('span').textContent).join(', ')||'Select employees';}});
 $('responsibilityForm').onsubmit=async event=>{
  event.preventDefault();if(saving||loading||!canManage)return;
