@@ -152,3 +152,5 @@ main>*{min-width:0}input,select,textarea{min-width:0}.outlet-card{min-width:0;ov
 body:has(#cameraArea:not([hidden])){overflow:hidden}
 /* Keep capture controls readable in mobile desktop mode as well. */
 @media(pointer:coarse){#cameraArea .camera-actions button{font-size:clamp(16px,2.5vw,24px);min-height:clamp(48px,7vw,72px);flex-basis:260px}}
+#cameraStatus{flex-basis:100%;order:1;text-align:center;color:#e2eaf6;font-size:13px}
+#cameraStatus:empty{display:none}

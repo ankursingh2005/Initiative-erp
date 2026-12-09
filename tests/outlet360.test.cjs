@@ -68,3 +68,34 @@ test('manager dropdown closes empty messages and outside clicks while preserving
  click();assert.equal(dropdown.open,true);assert.equal(prevented,false);
  inside=false;click();assert.equal(dropdown.open,false);
 });
+
+test('camera switches back and front, stopping the previous stream',async()=>{
+ const s=setup();await tick();const requests=[];let stopped=0;
+ s.context.navigator.mediaDevices={getUserMedia:async options=>{requests.push(options.video.facingMode);return {getTracks:()=>[{stop(){stopped++;}}]};}};
+ s.element('camera').play=async()=>{};
+ await s.element('startCamera').onclick();
+ await s.element('switchCamera').onclick();
+ await s.element('switchCamera').onclick();
+ assert.equal(requests[0].ideal,'environment');
+ assert.equal(requests[1].exact,'user');
+ assert.equal(requests[2].exact,'environment');
+ assert.equal(stopped,2);assert.equal(s.element('cameraArea').hidden,false);
+ assert.equal(s.element('takePhoto').disabled,false);
+});
+test('unavailable front camera restores previous camera',async()=>{
+ const s=setup();await tick();let requests=0;
+ s.context.navigator.mediaDevices={getUserMedia:async options=>{requests++;if(options.video.facingMode.exact)throw new Error('Unavailable');return {getTracks:()=>[{stop(){}}]};}};
+ s.element('camera').play=async()=>{};
+ await s.element('startCamera').onclick();await s.element('switchCamera').onclick();
+ assert.equal(requests,3);assert.equal(s.element('cameraArea').hidden,false);
+ assert.match(s.element('cameraStatus').textContent,/Other camera unavailable/);
+});
+test('closing during camera switch stops the late stream',async()=>{
+ const s=setup();await tick();let resolveSwitch,stopped=false;
+ s.context.navigator.mediaDevices={getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})};
+ s.element('camera').play=async()=>{};await s.element('startCamera').onclick();
+ s.context.navigator.mediaDevices.getUserMedia=()=>new Promise(resolve=>{resolveSwitch=resolve;});
+ const switching=s.element('switchCamera').onclick();s.element('stopCamera').onclick();
+ resolveSwitch({getTracks:()=>[{stop(){stopped=true;}}]});await switching;
+ assert.equal(stopped,true);assert.equal(s.element('cameraArea').hidden,true);
+});

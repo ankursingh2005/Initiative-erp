@@ -5,7 +5,7 @@ const token = localStorage.getItem('token');
 if (!token) { location.replace(appUrl('/login')); return; }
 $('homeLink').href = appUrl('/home');
 let isLeadership=false, overviewVersion=0;
-let photoCapturedAt=0;
+let photoCapturedAt=0, cameraFacing='environment', cameraVersion=0, cameraBusy=false;
 let today='', canManage=false, stream=null, photos=[], photoUrls=[], loadVersion=0, loading=true, saving=false;
 const checkLabels={led_working:'LEDs / demos',products_arranged:'Product arrangement',price_tags:'Price tags',entrance_clean:'Entrance',counters_clean:'Counters',floor_clean:'Floor',power_off:'Power off',locked:'Outlet locked'};
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -16,7 +16,7 @@ async function api(path,options={}) {
  return response.json();
 }
 function setFormState(){const unavailable=loading||saving||!$('outlet').value;$('reportFields').disabled=unavailable||$('day').value!==today;$('complaintFields').disabled=unavailable;$('outlet').disabled=saving;$('day').disabled=saving;$('refresh').disabled=saving;$('responsibilityFields').disabled=unavailable;$('uploadDisplayPhoto').disabled=unavailable||$('day').value!==today;$('managerOpeningPhoto').disabled=unavailable||$('day').value!==today;$('managerClosingPhoto').disabled=unavailable||$('day').value!==today;}
-function stopCamera(){if(stream)stream.getTracks().forEach(track=>track.stop());stream=null;$('camera').srcObject=null;$('cameraArea').hidden=true;}
+function stopCamera(){cameraVersion++;if(stream)stream.getTracks().forEach(track=>track.stop());stream=null;$('camera').srcObject=null;$('cameraArea').hidden=true;}
 function showTab(name){document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!==name);document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===name)));if(name!=='daily')stopCamera();}
 function renderPreviews(){const container=$('previews');container.replaceChildren();photos.forEach((src,index)=>{const wrapper=document.createElement('div');wrapper.className='photo';const img=document.createElement('img');img.src=src;img.alt='Captured outlet photo '+(index+1);const remove=document.createElement('button');remove.type='button';remove.textContent='Remove photo';remove.onclick=()=>{photos.splice(index,1);renderPreviews();};wrapper.append(img,remove);container.append(wrapper);});}
 function releasePhotos(){photoUrls.forEach(URL.revokeObjectURL);photoUrls=[];}
@@ -34,7 +34,39 @@ async function load(){const version=++loadVersion;loading=true;setFormState();re
  if(!$('outlet').value){loading=false;setFormState();message('No active outlet is assigned to your account. Ask your administrator to assign an outlet.',true);return;}
  try{const data=await api('/dashboard?store_id='+encodeURIComponent($('outlet').value)+'&day='+encodeURIComponent($('day').value));if(version!==loadVersion)return;render(data,version);void loadOverview();message($('day').value!==today?'Viewing history. Select today to submit an update.':'');}catch(error){if(version===loadVersion){$('reports').innerHTML='<p class="empty">Could not load reports. Use Refresh to retry.</p>';message(error.message,true);}}finally{if(version===loadVersion){loading=false;setFormState();}}
 }
-$('startCamera').onclick=async()=>{$('startCamera').disabled=true;try{if(photos.length>=4)throw new Error('You can attach up to 4 photos. Remove one to capture another.');if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera is unavailable. Open this page using HTTPS or localhost.');stopCamera();stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});$('camera').srcObject=stream;$('cameraArea').hidden=false;await $('camera').play();}catch(error){stopCamera();message(error.name==='NotAllowedError'?'Camera permission was denied. Allow it in your browser settings and try again.':error.message,true);}finally{$('startCamera').disabled=false;}};
+async function openCamera(facing,exact=false){
+ stopCamera();const version=cameraVersion;
+ const next=await navigator.mediaDevices.getUserMedia({video:{facingMode:exact?{exact:facing}:{ideal:facing},width:{ideal:1280}},audio:false});
+ if(version!==cameraVersion){next.getTracks().forEach(track=>track.stop());return false;}
+ stream=next;cameraFacing=next.getVideoTracks?.()[0]?.getSettings?.().facingMode||facing;
+ $('camera').srcObject=stream;$('cameraArea').hidden=false;await $('camera').play();
+ return true;
+}
+$('startCamera').onclick=async()=>{
+ if(cameraBusy)return;cameraBusy=true;$('startCamera').disabled=true;
+ try{
+  if(photos.length>=4)throw new Error('You can attach up to 4 photos. Remove one to capture another.');
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera is unavailable. Open this page using HTTPS or localhost.');
+  $('cameraStatus').textContent='';await openCamera(cameraFacing);
+ }catch(error){stopCamera();message(error.name==='NotAllowedError'?'Camera permission was denied. Allow it in your browser settings and try again.':error.message,true);}
+ finally{cameraBusy=false;$('startCamera').disabled=false;}
+};
+$('switchCamera').onclick=async()=>{
+ if(cameraBusy||!stream)return;
+ cameraBusy=true;$('switchCamera').disabled=true;$('takePhoto').disabled=true;
+ const previous=cameraFacing;let switchVersion;
+ try{
+  $('cameraStatus').textContent='';
+  const switching=openCamera(previous==='environment'?'user':'environment',true);switchVersion=cameraVersion;await switching;
+ }catch(error){
+  const failedVersion=cameraVersion;
+  // Closing the camera while a switch is pending must not reopen it.
+  if(failedVersion!==switchVersion)return;
+  try{
+   if(await openCamera(previous))$('cameraStatus').textContent='Other camera unavailable. Using the previous camera.';
+  }catch{stopCamera();message('Could not switch camera. Open the camera and try again.',true);}
+ }finally{cameraBusy=false;$('switchCamera').disabled=false;$('takePhoto').disabled=false;}
+};
 $('stopCamera').onclick=stopCamera;
 $('takePhoto').onclick=()=>{const video=$('camera');if(!stream||!video.videoWidth){message('Wait for the camera preview before capturing.',true);return;}if(photos.length>=4){message('Maximum 4 photos per update.',true);return;}const canvas=document.createElement('canvas');const scale=Math.min(1,1280/video.videoWidth);canvas.width=video.videoWidth*scale;canvas.height=video.videoHeight*scale;canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);if(!photos.length)photoCapturedAt=Date.now();photos.push(canvas.toDataURL('image/jpeg',.8));renderPreviews();message('Photo captured. You can capture another or submit your update.');if(photos.length===4)stopCamera();};
 $('reportForm').addEventListener('change',event=>{if(event.target?.name==='kind'){photos=[];photoCapturedAt=0;renderPreviews();stopCamera();}$('closingChecks').hidden=new FormData($('reportForm')).get('kind')!=='Closing';});
