@@ -94,6 +94,7 @@ document.addEventListener('click',event=>{
 },true);
 document.addEventListener('keydown',event=>{
  if(event.key!=='Escape')return;
+ if(!$('cameraArea').hidden)stopCamera();
  document.querySelectorAll('.employee-dropdown[open]').forEach(dropdown=>{
   dropdown.open=false;
   if(dropdown.contains(document.activeElement))dropdown.querySelector('summary').focus();

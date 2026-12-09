@@ -143,3 +143,12 @@ main>*{min-width:0}input,select,textarea{min-width:0}.outlet-card{min-width:0;ov
  #metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
  .responsibility-row{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Camera uses the whole viewport even on phones requesting the desktop site. */
+#cameraArea:not([hidden]){position:fixed;inset:0;z-index:13000;width:100%;height:100dvh;margin:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);display:grid;grid-template-rows:minmax(0,1fr) auto;gap:0;background:#080e18}
+#cameraArea #camera{display:block;width:100%;height:100%;min-height:0;max-height:none;object-fit:contain;border-radius:0;background:#080e18}
+#cameraArea .camera-actions{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:12px;margin:0;padding:16px;background:#101d30}
+#cameraArea .camera-actions button{flex:0 1 200px;min-height:48px;font-size:15px;padding:12px 18px}
+body:has(#cameraArea:not([hidden])){overflow:hidden}
+/* Keep capture controls readable in mobile desktop mode as well. */
+@media(pointer:coarse){#cameraArea .camera-actions button{font-size:clamp(16px,2.5vw,24px);min-height:clamp(48px,7vw,72px);flex-basis:260px}}
