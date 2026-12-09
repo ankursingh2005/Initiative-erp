@@ -3,13 +3,13 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync('static/outlet360.js','utf8');
 function setup({stores=[{id:1,name:'Outlet A'}],fail=false,leadership=false}={}){
- const nodes=new Map(),calls=[];
+ const nodes=new Map(),calls=[],documentListeners={};
  const element=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',textContent:'',disabled:false,hidden:false,dataset:{},classList:{toggle(){}},replaceChildren(){this.innerHTML='';},append(){},setAttribute(){},addEventListener(){},querySelector(){return {disabled:false}},reset(){}});return nodes.get(id)};
  element('outlet').value=stores.length?'1':'';
  const response={attendance:{total:5,present:2,weekly_off:1,leave:1,not_checked_in:1},reports:[],complaints:[]};
- const context={document:{getElementById:element,querySelectorAll:()=>[],addEventListener(){},createElement:()=>({append(){}})},localStorage:{getItem:()=> 'session'},location:{replace(){}},appUrl:p=>p,Intl,Date,URL:{revokeObjectURL(){}},window:{addEventListener(){}},navigator:{},FormData:class{constructor(){this.values={kind:'Opening',event_time:'10:00',cleanliness:'Good',notes:'Daily check',led_working:true};}get(k){return this.values[k]??''}has(k){return !!this.values[k]}},fetch:async(path,options)=>{calls.push({path,options});if(fail)return {ok:false,json:async()=>({detail:'Access denied'})};return {ok:true,json:async()=>path.endsWith('/bootstrap')?{stores,can_manage:true,is_leadership:leadership,role:'HR',today:'2026-12-01'}:path.includes('/overview?')?{day:'2026-12-01',outlets:[{id:1,name:'Outlet A',managers:[{name:'Manager One',role:'Supervisor'}],...response}]}:path.endsWith('/reports')?{id:9,day:'2026-12-01'}:response}}};
+ const context={document:{getElementById:element,querySelectorAll:()=>[],addEventListener(type,handler){documentListeners[type]=handler;},createElement:()=>({append(){}})},localStorage:{getItem:()=> 'session'},location:{replace(){}},appUrl:p=>p,Intl,Date,URL:{revokeObjectURL(){}},window:{addEventListener(){}},navigator:{},FormData:class{constructor(){this.values={kind:'Opening',event_time:'10:00',cleanliness:'Good',notes:'Daily check',led_working:true};}get(k){return this.values[k]??''}has(k){return !!this.values[k]}},fetch:async(path,options)=>{calls.push({path,options});if(fail)return {ok:false,json:async()=>({detail:'Access denied'})};return {ok:true,json:async()=>path.endsWith('/bootstrap')?{stores,can_manage:true,is_leadership:leadership,role:'HR',today:'2026-12-01'}:path.includes('/overview?')?{day:'2026-12-01',outlets:[{id:1,name:'Outlet A',managers:[{name:'Manager One',role:'Supervisor'}],...response}]}:path.endsWith('/reports')?{id:9,day:'2026-12-01'}:response}}};
  vm.runInNewContext(source,context);
- return {nodes,element,calls,context};
+ return {nodes,element,calls,context,documentListeners};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 test('loads scoped outlet dashboard and attendance totals with authentication',async()=>{const s=setup();await tick();assert.equal(s.calls.length,2);assert.equal(s.calls[0].options.headers.Authorization,'Bearer session');assert.match(s.calls[1].path,/store_id=1&day=2026-12-01/);assert.match(s.element('metrics').innerHTML,/On leave/);assert.equal(s.element('reportFields').disabled,false);});
@@ -42,4 +42,29 @@ test('Display photo opens live camera directly',async()=>{
  assert.equal(s.element('cameraArea').hidden,false);
  assert.equal(s.element('dutySelect').value,'Display');
  assert.equal(choices.find(c=>c.value==='Display').checked,true);
+});
+
+test('manager sees scoped tools without leadership overview',async()=>{
+ const s=setup();await tick();
+ assert.equal(s.element('dashboardTitle').textContent,'Manager Dashboard');
+ assert.equal(s.element('leadership').hidden,true);
+ assert.equal(s.element('dashboardIntro').hidden,true);
+ assert.equal(s.element('responsibilityPanel').hidden,false);
+ assert.equal(s.element('responsibilityForm').hidden,false);
+ for(const id of ['managerOpeningPhoto','managerClosingPhoto','uploadDisplayPhoto']){
+  assert.equal(s.element(id).hidden,false);
+  assert.equal(s.element(id).disabled,false);
+ }
+ assert.equal(s.calls.some(c=>c.path.includes('/overview?')),false);
+});
+test('manager dropdown closes empty messages and outside clicks while preserving employee selection',async()=>{
+ const s=setup();await tick();
+ let inside=true,empty=true,prevented=false;
+ const dropdown={open:true,contains:()=>inside,querySelector:()=>empty?null:{}};
+ s.context.document.querySelectorAll=()=>[dropdown];
+ const click=()=>s.documentListeners.click({target:{},preventDefault(){prevented=true;}});
+ click();assert.equal(dropdown.open,false);assert.equal(prevented,true);
+ dropdown.open=true;empty=false;prevented=false;
+ click();assert.equal(dropdown.open,true);assert.equal(prevented,false);
+ inside=false;click();assert.equal(dropdown.open,false);
 });
