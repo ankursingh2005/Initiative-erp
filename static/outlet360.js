@@ -16,7 +16,8 @@ async function api(path,options={}) {
  return response.json();
 }
 function setFormState(){const unavailable=loading||saving||!$('outlet').value;$('reportFields').disabled=unavailable||$('day').value!==today;$('complaintFields').disabled=unavailable;$('outlet').disabled=saving;$('day').disabled=saving;$('refresh').disabled=saving;$('responsibilityFields').disabled=unavailable;$('uploadDisplayPhoto').disabled=unavailable||$('day').value!==today;$('managerOpeningPhoto').disabled=unavailable||$('day').value!==today;$('managerClosingPhoto').disabled=unavailable||$('day').value!==today;}
-function stopCamera(){cameraVersion++;if(stream)stream.getTracks().forEach(track=>track.stop());stream=null;$('camera').srcObject=null;$('cameraArea').hidden=true;}
+function releaseCameraStream(){if(stream)stream.getTracks().forEach(track=>track.stop());stream=null;$('camera').srcObject=null;}
+function stopCamera(){cameraVersion++;releaseCameraStream();$('cameraArea').hidden=true;}
 function showTab(name){document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!==name);document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===name)));if(name!=='daily')stopCamera();}
 function renderPreviews(){const container=$('previews');container.replaceChildren();photos.forEach((src,index)=>{const wrapper=document.createElement('div');wrapper.className='photo';const img=document.createElement('img');img.src=src;img.alt='Captured outlet photo '+(index+1);const remove=document.createElement('button');remove.type='button';remove.textContent='Remove photo';remove.onclick=()=>{photos.splice(index,1);renderPreviews();};wrapper.append(img,remove);container.append(wrapper);});}
 function releasePhotos(){photoUrls.forEach(URL.revokeObjectURL);photoUrls=[];}
@@ -35,7 +36,8 @@ async function load(){const version=++loadVersion;loading=true;setFormState();re
  try{const data=await api('/dashboard?store_id='+encodeURIComponent($('outlet').value)+'&day='+encodeURIComponent($('day').value));if(version!==loadVersion)return;render(data,version);void loadOverview();message($('day').value!==today?'Viewing history. Select today to submit an update.':'');}catch(error){if(version===loadVersion){$('reports').innerHTML='<p class="empty">Could not load reports. Use Refresh to retry.</p>';message(error.message,true);}}finally{if(version===loadVersion){loading=false;setFormState();}}
 }
 async function openCamera(facing,exact=false){
- stopCamera();const version=cameraVersion;
+ // Release the device without dismissing the overlay while switching cameras.
+ const version=++cameraVersion;releaseCameraStream();
  const next=await navigator.mediaDevices.getUserMedia({video:{facingMode:exact?{exact:facing}:{ideal:facing},width:{ideal:1280}},audio:false});
  if(version!==cameraVersion){next.getTracks().forEach(track=>track.stop());return false;}
  stream=next;cameraFacing=next.getVideoTracks?.()[0]?.getSettings?.().facingMode||facing;

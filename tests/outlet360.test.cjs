@@ -99,3 +99,23 @@ test('closing during camera switch stops the late stream',async()=>{
  resolveSwitch({getTracks:()=>[{stop(){stopped=true;}}]});await switching;
  assert.equal(stopped,true);assert.equal(s.element('cameraArea').hidden,true);
 });
+
+test('camera overlay stays visible throughout delayed switch and fallback',async()=>{
+ const s=setup();await tick();
+ const mediaStream=()=>({getTracks:()=>[{stop(){}}]});
+ s.context.navigator.mediaDevices={getUserMedia:async()=>mediaStream()};
+ s.element('camera').play=async()=>{};await s.element('startCamera').onclick();
+ let rejectSwitch,resolveFallback;
+ s.context.navigator.mediaDevices.getUserMedia=options=>new Promise((resolve,reject)=>{
+  assert.equal(s.element('cameraArea').hidden,false);
+  if(options.video.facingMode.exact)rejectSwitch=reject;else resolveFallback=resolve;
+ });
+ const switching=s.element('switchCamera').onclick();
+ assert.equal(s.element('cameraArea').hidden,false);
+ assert.equal(s.element('takePhoto').disabled,true);
+ rejectSwitch(new Error('Other camera unavailable'));await tick();
+ assert.equal(s.element('cameraArea').hidden,false);
+ resolveFallback(mediaStream());await switching;
+ assert.equal(s.element('cameraArea').hidden,false);
+ assert.equal(s.element('takePhoto').disabled,false);
+});
