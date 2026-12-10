@@ -4,7 +4,8 @@ const $ = id => document.getElementById(id);
 const token = localStorage.getItem('token');
 if (!token) { location.replace(appUrl('/login')); return; }
 $('homeLink').href = appUrl('/home');
-let isLeadership=false, overviewVersion=0;
+let overviewFilter=0, isAccountsManager=false;
+let isLeadership=false, overviewVersion=0, completedChecks=new Set(), visibleReports=[];
 let photoCapturedAt=0, cameraFacing='environment', cameraVersion=0, cameraBusy=false;
 let today='', canManage=false, stream=null, photos=[], photoUrls=[], loadVersion=0, loading=true, saving=false;
 const checkLabels={led_working:'LEDs / demos',products_arranged:'Product arrangement',price_tags:'Price tags',entrance_clean:'Entrance',counters_clean:'Counters',floor_clean:'Floor',power_off:'Power off',locked:'Outlet locked'};
@@ -15,18 +16,65 @@ async function api(path,options={}) {
  if(!response.ok){let data={};try{data=await response.json();}catch{}throw new Error(typeof data.detail==='string'?data.detail:'Unable to save or load. Check the fields and try again.');}
  return response.json();
 }
-function setFormState(){const unavailable=loading||saving||!$('outlet').value;$('reportFields').disabled=unavailable||$('day').value!==today;$('complaintFields').disabled=unavailable;$('outlet').disabled=saving;$('day').disabled=saving;$('refresh').disabled=saving;$('responsibilityFields').disabled=unavailable;$('uploadDisplayPhoto').disabled=unavailable||$('day').value!==today;$('managerOpeningPhoto').disabled=unavailable||$('day').value!==today;$('managerClosingPhoto').disabled=unavailable||$('day').value!==today;}
+function captureBarrier(kind){
+ if(completedChecks.has('Closing'))return 'Closing is completed. No more daily photos can be captured today.';
+ if(isAccountsManager&&!['Opening','Closing'].includes(kind))return 'Accounts Manager can submit only Opening and Closing.';
+ if(kind==='Display'&&!completedChecks.has('Opening'))return 'Submit Opening before capturing Display photos.';
+ if(kind==='Closing'&&!completedChecks.has(isAccountsManager?'Opening':'Display'))return isAccountsManager?'Submit Opening before capturing Closing photos.':'Submit Display before capturing Closing photos.';
+ return '';
+}
+function setFormState(){const unavailable=loading||saving||!$('outlet').value;$('reportFields').disabled=unavailable||$('day').value!==today;$('complaintFields').disabled=unavailable;$('outlet').disabled=saving;$('day').disabled=saving;$('refresh').disabled=saving;$('responsibilityFields').disabled=unavailable;$('uploadDisplayPhoto').disabled=unavailable||$('day').value!==today||!!captureBarrier('Display');$('managerOpeningPhoto').disabled=unavailable||$('day').value!==today||completedChecks.has('Opening');$('managerClosingPhoto').disabled=unavailable||$('day').value!==today||!!captureBarrier('Closing');}
+function setCheckVisibility(kind){
+ const closing=kind==='Closing';
+ $('closingChecks').hidden=!closing;
+ $('googleReviewFields').hidden=isAccountsManager||kind!=='Opening';
+ $('accountOpeningChecks').hidden=!isAccountsManager||kind!=='Opening';
+ $('generalChecks').hidden=isAccountsManager||closing||kind==='Display';
+ $('cleanlinessField').hidden=isAccountsManager||closing;
+}
 function releaseCameraStream(){if(stream)stream.getTracks().forEach(track=>track.stop());stream=null;$('camera').srcObject=null;}
 function stopCamera(){cameraVersion++;releaseCameraStream();$('cameraArea').hidden=true;}
-function showTab(name){document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!==name);document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===name)));if(name!=='daily')stopCamera();}
-function renderPreviews(){const container=$('previews');container.replaceChildren();photos.forEach((src,index)=>{const wrapper=document.createElement('div');wrapper.className='photo';const img=document.createElement('img');img.src=src;img.alt='Captured outlet photo '+(index+1);const remove=document.createElement('button');remove.type='button';remove.textContent='Remove photo';remove.onclick=()=>{photos.splice(index,1);renderPreviews();};wrapper.append(img,remove);container.append(wrapper);});}
+function showTab(name){$('viewSubmittedReports').textContent=name==='history'?'Hide':'View';$('viewSubmittedReports').setAttribute('aria-expanded',String(name==='history'));document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!==name);document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===name)));if(name!=='daily')stopCamera();}
+function photoLimit(){return ['Opening','Closing'].includes($('dutySelect').value||'Opening')?1:4;}
+function renderPreviews(){$('addDisplayPhoto').hidden=$('dutySelect').value!=='Display'||photos.length===0||photos.length>=4;const container=$('previews');container.replaceChildren();photos.forEach((src,index)=>{const wrapper=document.createElement('div');wrapper.className='photo';const img=document.createElement('img');img.src=src;img.alt='Captured outlet photo '+(index+1);const remove=document.createElement('button');remove.type='button';remove.textContent='Remove photo';remove.onclick=()=>{photos.splice(index,1);renderPreviews();};wrapper.append(img,remove);container.append(wrapper);});}
 function releasePhotos(){photoUrls.forEach(URL.revokeObjectURL);photoUrls=[];}
 async function renderPhotos(reports,version){for(const report of reports){for(const id of report.photos){try{const response=await fetch('/api/outlet360/photos/'+id,{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw new Error('Photo unavailable');const blob=await response.blob();if(version!==loadVersion)return;const url=URL.createObjectURL(blob);photoUrls.push(url);const img=document.createElement('img');img.src=url;img.alt=report.kind+' photo';const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener';link.append(img);document.querySelector('[data-photos="'+report.id+'"]')?.append(link);}catch{if(version===loadVersion){const note=document.createElement('span');note.textContent='Photo could not be loaded. Refresh to retry.';document.querySelector('[data-photos="'+report.id+'"]')?.append(note);}}}}}
+function validReviewCounts(body){
+ const valid=Number.isInteger(body.successful_reviews)&&Number.isInteger(body.total_customer_visits)&&body.successful_reviews>=0&&body.total_customer_visits>=body.successful_reviews;
+ if(!valid)message('Enter whole numbers of zero or more. Successful reviews cannot exceed total customer visits.',true);
+ return valid;
+}
+function reviewSummary(report){
+ const d=report.details;
+ if(isAccountsManager||d.report_profile==='accounts_manager'||report.kind!=='Opening'||d.successful_reviews===undefined)return '';
+ const rate=d.total_customer_visits>0?Math.min(100,Math.round(d.successful_reviews/d.total_customer_visits*100)):0;
+ return '<div class="review-summary"><div class="review-summary-heading"><strong><span class="review-star" aria-hidden="true">&#9733;</span> Google Review</strong><span class="review-rate">'+rate+'% conversion</span></div><div class="review-stat-grid"><div class="review-stat review-stat-success"><span>Successful reviews</span><b>'+esc(d.successful_reviews)+'</b></div><div class="review-stat"><span>Total customer visits</span><b>'+esc(d.total_customer_visits)+'</b></div></div><div class="review-progress" role="meter" aria-label="Customer visits converted to reviews" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+rate+'"><span style="width:'+rate+'%"></span></div></div>';
+}
+function reviewEditFields(report){
+ if(isAccountsManager||report.details.report_profile==='accounts_manager'||report.kind!=='Opening')return '';
+ return '<section class="google-review-fields"><h3>Google Review</h3><div class="two-col"><label>Successful reviews<input name="successful_reviews" type="number" min="0" step="1" inputmode="numeric" value="'+esc(report.details.successful_reviews??0)+'"></label><label>Total customer visits<input name="total_customer_visits" type="number" min="0" step="1" inputmode="numeric" value="'+esc(report.details.total_customer_visits??0)+'"></label></div></section>';
+}
+function reportChecks(report){
+ const d=report.details;
+ if(report.kind==='Display')return '';
+ const checks=report.kind==='Opening'&&(isAccountsManager||d.report_profile==='accounts_manager')?[['cleanliness','Cleanliness']]:report.kind==='Closing'?[['power_off','Power off'],['locked','Outlet locked']]:[['entrance_clean','Entrance'],['floor_clean','Floor'],['counters_clean','Counter'],['cleanliness','Cleanliness'],['products_arranged','Product arrangement'],['led_working','LEDs'],['price_tags','Price tags']];
+ return checks.map(([key,label])=>{const ok=key==='cleanliness'?d.cleanliness==='Good':!!d[key];return '<span class="'+(ok?'':'failed')+'" aria-label="'+esc(label+': '+(ok?'OK':'Needs attention'))+'">'+esc(label)+'</span>';}).join('');
+}
+function submissionDate(report){
+ const value=report.submitted_at;
+ return new Date(/[zZ]$|[+-]\d{2}:\d{2}$/.test(value)?value:value+'+05:30');
+}
 function render(data,version){
+ visibleReports=data.reports;
  renderResponsibilities(data);
  const a=data.attendance;
  $('metrics').innerHTML=[['Assigned staff',a.total],['Present',a.present],[$('day').value<today?'Absent':'Not checked in',a.not_checked_in],['Weekly off',a.weekly_off],['On leave',a.leave]].map(([label,value])=>'<div class="metric"><strong>'+value+'</strong><span>'+label+'</span></div>').join('');
- $('reports').innerHTML=data.reports.map(r=>{const d=r.details;return '<article class="record"><header><div><h3>'+esc(r.kind)+'</h3><small>'+esc(r.submitted_by)+' · Submitted '+esc(new Date(r.submitted_at+'+05:30').toLocaleString('en-IN'))+'</small></div><span class="pill">'+esc(d.event_time)+'</span></header><p>Cleanliness: '+esc(d.cleanliness)+'</p><div class="chips">'+Object.entries(checkLabels).filter(([key])=>r.kind==='Closing'||!['power_off','locked'].includes(key)).map(([key,label])=>'<span class="'+(d[key]?'':'failed')+'">'+esc(label)+': '+(d[key]?'OK':'Needs attention')+'</span>').join('')+'</div>'+(d.notes?'<p>'+esc(d.notes)+'</p>':'')+'<div class="photos" data-photos="'+r.id+'"></div></article>';}).join('')||'<p class="empty">No updates for this date. Submit the first daily update.</p>';
+ const reportMeta=r=>'<div class="history-meta"><small>'+esc(r.submitted_by)+' &middot; Submitted '+esc(submissionDate(r).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:true}))+'</small>'+(r.can_edit?'<button type="button" class="report-edit-button" data-edit-report="'+r.id+'" aria-label="Edit '+esc(r.kind)+' details">Edit</button>':'')+'</div>';
+ const renderReport=r=>{const d=r.details;return '<article class="record">'+(['Opening','Display','Closing'].includes(r.kind)?'':'<header><h3>'+esc(r.kind)+'</h3>'+reportMeta(r)+'</header>')+'<div class="chips">'+reportChecks(r)+'</div>'+(d.notes?'<p>'+esc(d.notes)+'</p>':'')+reviewSummary(r)+'<div class="photos" data-photos="'+r.id+'"></div><div class="report-editor" data-editor="'+r.id+'" hidden></div></article>';};
+ const historyKinds=isAccountsManager?['Opening','Closing']:['Opening','Display','Closing'];
+ const hasDaily=data.reports.some(r=>historyKinds.includes(r.kind));
+ const daily=hasDaily?'<div class="opening-closing-history">'+historyKinds.map(kind=>'<section class="history-half history-'+kind.toLowerCase()+'" aria-label="'+kind+' reports"><div class="history-column-title"><h3>'+kind+'</h3>'+ (data.reports.find(r=>r.kind===kind)?reportMeta(data.reports.find(r=>r.kind===kind)):'<span class="history-pending">Pending</span>')+'</div>'+ (data.reports.filter(r=>r.kind===kind).slice(0,kind==='Display'?undefined:1).map(renderReport).join('')||'<p class="empty">'+kind+': Pending</p>')+'</section>').join('')+'</div>':'';
+ $('reports').innerHTML=daily+data.reports.filter(r=>!isAccountsManager&&!historyKinds.includes(r.kind)).map(renderReport).join('')||'<p class="empty">No updates for this date. Submit the first daily update.</p>';
  $('issueCount').textContent=data.complaints.filter(c=>c.status!=='Resolved').length||'';
  $('issues').innerHTML=data.complaints.map(c=>'<article class="record"><header><div><h3>#'+c.id+' · '+esc(c.title)+'</h3><small>'+esc(c.submitted_by)+' · '+esc(new Date(c.created_at+'+05:30').toLocaleString('en-IN'))+'</small></div><span class="pill">'+esc(c.priority)+' · '+esc(c.status)+'</span></header><p>'+esc(c.description)+'</p>'+(canManage?'<form class="issue-edit" data-id="'+c.id+'"><label>Status<select name="status">'+['Open','In progress','Resolved'].map(s=>'<option'+(s===c.status?' selected':'')+'>'+s+'</option>').join('')+'</select></label><label>Resolution / progress note<textarea name="resolution" maxlength="2000" rows="1">'+esc(c.resolution)+'</textarea></label><button type="submit">Save progress</button></form>':c.resolution?'<p>Resolution: '+esc(c.resolution)+'</p>':'')+'</article>').join('')||'<p class="empty">No complaints raised for this outlet.</p>';
  void renderPhotos(data.reports,version);
@@ -45,9 +93,9 @@ async function openCamera(facing,exact=false){
  return true;
 }
 $('startCamera').onclick=async()=>{
- if(cameraBusy)return;cameraBusy=true;$('startCamera').disabled=true;
+ if(captureBarrier($('dutySelect').value||'Opening')){message(captureBarrier($('dutySelect').value||'Opening'),true);return;}if(cameraBusy)return;cameraBusy=true;$('startCamera').disabled=true;
  try{
-  if(photos.length>=4)throw new Error('You can attach up to 4 photos. Remove one to capture another.');
+  if(photos.length>=photoLimit())throw new Error('Maximum '+photoLimit()+' photo'+(photoLimit()===1?'':'s')+' for this update. Remove a photo to capture another.');
   if(!navigator.mediaDevices?.getUserMedia)throw new Error('Camera is unavailable. Open this page using HTTPS or localhost.');
   $('cameraStatus').textContent='';await openCamera(cameraFacing);
  }catch(error){stopCamera();message(error.name==='NotAllowedError'?'Camera permission was denied. Allow it in your browser settings and try again.':error.message,true);}
@@ -70,13 +118,23 @@ $('switchCamera').onclick=async()=>{
  }finally{cameraBusy=false;$('switchCamera').disabled=false;$('takePhoto').disabled=false;}
 };
 $('stopCamera').onclick=stopCamera;
-$('takePhoto').onclick=()=>{const video=$('camera');if(!stream||!video.videoWidth){message('Wait for the camera preview before capturing.',true);return;}if(photos.length>=4){message('Maximum 4 photos per update.',true);return;}const canvas=document.createElement('canvas');const scale=Math.min(1,1280/video.videoWidth);canvas.width=video.videoWidth*scale;canvas.height=video.videoHeight*scale;canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);if(!photos.length)photoCapturedAt=Date.now();photos.push(canvas.toDataURL('image/jpeg',.8));renderPreviews();message('Photo captured. You can capture another or submit your update.');if(photos.length===4)stopCamera();};
-$('reportForm').addEventListener('change',event=>{if(event.target?.name==='kind'){photos=[];photoCapturedAt=0;renderPreviews();stopCamera();}$('closingChecks').hidden=new FormData($('reportForm')).get('kind')!=='Closing';});
-$('reportForm').onsubmit=async event=>{event.preventDefault();if(saving)return;if(!photos.length){message('Capture at least one live photo before submitting.',true);return;}if(Date.now()-photoCapturedAt>5*60*1000){photos=[];renderPreviews();message('Photos expired. Capture fresh live photos before submitting.',true);return;}const form=new FormData(event.currentTarget),body={store_id:Number($('outlet').value),kind:form.get('kind'),event_time:form.get('event_time'),cleanliness:form.get('cleanliness'),notes:form.get('notes'),photos:[...photos]};Object.keys(checkLabels).forEach(key=>body[key]=form.has(key));saving=true;setFormState();try{const result=await api('/reports',{method:'POST',body:JSON.stringify(body)});photos=[];renderPreviews();stopCamera();$('reportForm').reset();$('closingChecks').hidden=true;setTime();today=result.day;$('day').value=today;await load();showTab('history');message('Update saved successfully.');}catch(error){message(error.message,true);}finally{saving=false;setFormState();}};
+$('addDisplayPhoto').onclick=()=>{if($('dutySelect').value==='Display'&&photos.length>0&&photos.length<4&&!loading&&!saving&&$('day').value===today)return $('startCamera').onclick();};
+$('takePhoto').onclick=()=>{const video=$('camera');if(!stream||!video.videoWidth){message('Wait for the camera preview before capturing.',true);return;}if(photos.length>=photoLimit()){message('Maximum '+photoLimit()+' photo'+(photoLimit()===1?'':'s')+' for this update.',true);return;}const canvas=document.createElement('canvas');const scale=Math.min(1,1280/video.videoWidth);canvas.width=video.videoWidth*scale;canvas.height=video.videoHeight*scale;canvas.getContext('2d').drawImage(video,0,0,canvas.width,canvas.height);if(!photos.length)photoCapturedAt=Date.now();photos.push(canvas.toDataURL('image/jpeg',.8));renderPreviews();stopCamera();message($('dutySelect').value==='Display'&&photos.length<4?'Photo attached. Use + Add photo to capture another, or submit your update.':'Photo captured and attached. You can submit your update.');};
+$('reportForm').addEventListener('change',event=>{if(event.target?.name==='kind'){photos=[];photoCapturedAt=0;renderPreviews();stopCamera();}setCheckVisibility(new FormData($('reportForm')).get('kind'));});
+$('reportForm').onsubmit=async event=>{event.preventDefault();if(saving)return;const barrier=captureBarrier(new FormData(event.currentTarget).get('kind'));if(barrier){message(barrier,true);return;}if(completedChecks.has(new FormData(event.currentTarget).get('kind'))){message('This check has already been submitted for this outlet today.',true);return;}if(!photos.length){message('Capture at least one live photo before submitting.',true);return;}if(Date.now()-photoCapturedAt>5*60*1000){photos=[];renderPreviews();message('Photos expired. Capture fresh live photos before submitting.',true);return;}const form=new FormData(event.currentTarget),body={store_id:Number($('outlet').value),kind:form.get('kind'),event_time:form.get('event_time'),cleanliness:isAccountsManager?(form.has('account_cleanliness')?'Good':'Poor'):form.get('cleanliness'),notes:form.get('notes'),photos:[...photos],photo_captured_at:new Date(photoCapturedAt).toISOString()};if(body.kind==='Opening'){body.successful_reviews=Number(form.get('successful_reviews')||0);body.total_customer_visits=Number(form.get('total_customer_visits')||0);if(!validReviewCounts(body))return;}Object.keys(checkLabels).forEach(key=>body[key]=form.has(key));saving=true;setFormState();try{const result=await api('/reports',{method:'POST',body:JSON.stringify(body)});photos=[];renderPreviews();stopCamera();$('reportForm').reset();setCheckVisibility('Opening');setTime();today=result.day;$('day').value=today;await load();showTab('history');message('Update saved successfully.');}catch(error){message(error.message,true);}finally{saving=false;setFormState();}};
 $('complaintForm').onsubmit=async event=>{event.preventDefault();if(saving)return;const form=new FormData(event.currentTarget);saving=true;setFormState();try{await api('/complaints',{method:'POST',body:JSON.stringify({store_id:Number($('outlet').value),title:form.get('title'),priority:form.get('priority'),description:form.get('description')})});$('complaintForm').reset();await load();message('Complaint raised successfully.');}catch(error){message(error.message,true);}finally{saving=false;setFormState();}};
 $('issues').addEventListener('submit',async event=>{if(!event.target.matches('.issue-edit'))return;event.preventDefault();const form=new FormData(event.target),button=event.target.querySelector('button');button.disabled=true;try{await api('/complaints/'+event.target.dataset.id,{method:'PATCH',body:JSON.stringify({status:form.get('status'),resolution:form.get('resolution')})});await load();message('Complaint progress saved.');}catch(error){message(error.message,true);}finally{button.disabled=false;}});
 function setTime(){$('eventTime').value=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());}
 $('outlet').onchange=()=>{photos=[];renderPreviews();stopCamera();void load();};$('day').onchange=()=>{photos=[];photoCapturedAt=0;renderPreviews();stopCamera();void load();void loadOverview();};$('refresh').onclick=()=>void load();document.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>showTab(button.dataset.tab));window.addEventListener('pagehide',()=>{stopCamera();releasePhotos();});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
+
+function reportStatus(report){
+ if(!report)return 'Pending';
+ const captured=report.details?.photo_captured_at;
+ if(captured){const date=new Date(captured);if(!Number.isNaN(date.getTime()))return date.toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:true});}
+ const eventTime=report.details?.event_time;
+ if(/^([01]\d|2[0-3]):[0-5]\d$/.test(eventTime||''))return new Date('2000-01-01T'+eventTime+':00+05:30').toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:true});
+ return 'Submitted';
+}
 
 async function loadOverview(){
  if(!isLeadership)return;
@@ -85,32 +143,62 @@ async function loadOverview(){
  try{
   const data=await api('/overview?day='+encodeURIComponent($('day').value));
   if(version!==overviewVersion)return;
-  const outlets=data.outlets, kinds=['Opening','Display','Cleanliness','Closing'];
-  $('overviewMetrics').innerHTML=[['Active outlets',outlets.length],['Outlets reporting',outlets.filter(o=>o.reports.length).length],['Awaiting updates',outlets.filter(o=>!o.reports.length).length],['Open complaints',outlets.reduce((n,o)=>n+o.complaints.filter(c=>c.status!=='Resolved').length,0)]].map(([label,value])=>'<div class="metric"><strong>'+value+'</strong><span>'+label+'</span></div>').join('');
-  $('outletCards').innerHTML=outlets.map(o=>'<article class="outlet-card"><div class="outlet-heading"><span class="outlet-monogram" aria-hidden="true">'+esc(o.name.slice(0,2).toUpperCase())+'</span><div><h3>'+esc(o.name)+'</h3><span class="outlet-subtitle">Outlet operations</span></div></div><div class="completion"><div><span>Daily checks</span><b>'+kinds.filter(k=>o.reports.some(r=>r.kind===k)).length+' / 4 complete</b></div><progress max="4" value="'+kinds.filter(k=>o.reports.some(r=>r.kind===k)).length+'" aria-label="Completed daily checks"></progress></div><p><b>Managers:</b> '+(o.managers.map(m=>esc(m.name)+' ('+esc(m.role)+')').join(', ')||'No manager assigned')+'</p><div class="assigned-team-summary">'+['Opening','Closing'].map(kind=>'<p><b>'+kind+' team:</b> '+((o.employees||[]).filter(e=>(o.responsibilities?.[kind]||[]).includes(e.id)).map(e=>esc(e.name)).join(', ')||'Not assigned')+'</p>').join('')+'</div><div class="chips">'+kinds.map(k=>'<span class="'+(o.reports.some(r=>r.kind===k)?'':'failed')+'">'+k+': '+(o.reports.some(r=>r.kind===k)?'Submitted':'Pending')+'</span>').join('')+'</div><div class="outlet-attendance" aria-label="Outlet attendance"><div class="attendance-present"><strong>'+o.attendance.present+'</strong><span>Present</span></div><div class="attendance-absent"><strong>'+o.attendance.not_checked_in+'</strong><span>'+($('day').value<today?'Absent':'Not checked in')+'</span></div></div><p class="attendance-detail">Total staff: '+o.attendance.total+' &middot; Weekly off: '+o.attendance.weekly_off+' &middot; Leave: '+o.attendance.leave+'</p><p>'+o.complaints.filter(c=>c.status!=='Resolved').length+' open complaints</p><p>Latest update: '+(o.reports.length?esc(o.reports[0].submitted_by)+' ? '+esc(o.reports[0].kind):'Awaiting manager submission')+'</p><button type="button" data-review-outlet="'+o.id+'">Review outlet</button></article>').join('')||'<p>No active outlets.</p>';
-  $('overviewStatus').textContent='Showing '+data.day+' ? Updated '+new Date().toLocaleTimeString('en-IN');
+  const outlets=data.outlets, kinds=['Opening','Display','Closing'];
+  $('overviewMetrics').innerHTML=[['Active outlets',outlets.length],['Outlets reporting',outlets.filter(o=>o.reports.length).length],['Awaiting updates',outlets.filter(o=>!o.reports.length).length],['Open complaints',outlets.reduce((n,o)=>n+o.complaints.filter(c=>c.status!=='Resolved').length,0)]].map(([label,value],index)=>'<button type="button" class="metric overview-filter" data-overview-filter="'+index+'" aria-pressed="'+(overviewFilter===index)+'"><strong>'+value+'</strong><span>'+label+'</span></button>').join('');
+  const filtered=outlets.filter(o=>overviewFilter===0||overviewFilter===1&&o.reports.length||overviewFilter===2&&!o.reports.length||overviewFilter===3&&o.complaints.some(c=>c.status!=='Resolved'));
+  $('outletCards').innerHTML=filtered.map(o=>'<article class="outlet-card"><div class="outlet-heading"><span class="outlet-monogram" aria-hidden="true">'+esc(o.name.slice(0,2).toUpperCase())+'</span><div><h3>'+esc(o.name)+'</h3><span class="outlet-subtitle">Outlet operations</span></div></div><div class="completion"><div><span>Daily checks</span><b>'+kinds.filter(k=>o.reports.some(r=>r.kind===k)).length+' / 3 complete</b></div><progress max="3" value="'+kinds.filter(k=>o.reports.some(r=>r.kind===k)).length+'" aria-label="Completed daily checks"></progress></div><p><b>Managers:</b> '+(o.managers.map(m=>esc(m.name)+' ('+esc(m.role)+')').join(', ')||'No manager assigned')+'</p><div class="assigned-team-summary">'+['Opening','Closing'].map(kind=>'<p><b>'+kind+' team:</b> '+((o.employees||[]).filter(e=>(o.responsibilities?.[kind]||[]).includes(e.id)).map(e=>esc(e.name)).join(', ')||'Not assigned')+'</p>').join('')+'</div><div class="chips">'+kinds.map(k=>'<span class="'+(o.reports.some(r=>r.kind===k)?'':'failed')+'">'+k+': <b class="check-time">'+esc(reportStatus(o.reports.find(r=>r.kind===k)))+'</b></span>').join('')+'</div><div class="outlet-attendance" aria-label="Outlet attendance"><div class="attendance-present"><strong>'+o.attendance.present+'</strong><span>Present</span></div><div class="attendance-absent"><strong>'+o.attendance.not_checked_in+'</strong><span>'+($('day').value<today?'Absent':'Not checked in')+'</span></div></div><p class="attendance-detail">Total staff: '+o.attendance.total+' &middot; Weekly off: '+o.attendance.weekly_off+' &middot; Leave: '+o.attendance.leave+'</p><p>'+o.complaints.filter(c=>c.status!=='Resolved').length+' open complaints</p>'+(overviewFilter===3?'<div class="overview-complaints">'+o.complaints.filter(c=>c.status!=='Resolved').map(c=>'<p><b>'+esc(c.title)+'</b><br><small>'+esc(c.priority)+' &middot; '+esc(c.status)+'</small></p>').join('')+'</div>':'')+'<p>Latest update: '+(o.reports.length?esc(o.reports[0].submitted_by)+' ? '+esc(o.reports[0].kind):'Awaiting manager submission')+'</p><button type="button" data-review-outlet="'+o.id+'">Review outlet</button></article>').join('')||'<p class="empty">'+['No active outlets.','No outlets have submitted updates for this date.','All active outlets have submitted updates for this date.','No open complaints.'][overviewFilter]+'</p>';
+  $('overviewStatus').textContent=['Active outlets','Outlets reporting','Awaiting updates','Open complaints'][overviewFilter]+' ? '+filtered.length+' outlet(s) ? '+data.day+' ? Updated '+new Date().toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:true});
  }catch(error){if(version===overviewVersion)$('overviewStatus').textContent='Could not load overview: '+error.message;}
 }
+
+$('reports').addEventListener('click',event=>{
+ const button=event.target.closest('[data-edit-report], [data-cancel-edit]');if(!button)return;
+ const id=Number(button.dataset.editReport||button.dataset.cancelEdit),report=visibleReports.find(r=>r.id===id);if(!report?.can_edit)return;
+ const editor=document.querySelector('[data-editor="'+id+'"]');if(!editor)return;
+ if(button.dataset.cancelEdit){editor.hidden=true;editor.replaceChildren();return;}
+ const d=report.details;
+ const accountOpening=report.kind==='Opening'&&(isAccountsManager||d.report_profile==='accounts_manager');
+ const checks=accountOpening?[]:report.kind==='Display'?[]:report.kind==='Closing'?['power_off','locked']:['entrance_clean','floor_clean','counters_clean','products_arranged','led_working','price_tags'];
+ editor.innerHTML='<form class="report-edit-form" data-report-id="'+id+'"><h3>Edit '+esc(report.kind)+' details</h3><label>Check time<input type="time" name="event_time" required value="'+esc(d.event_time)+'"></label>'+(accountOpening?'<div class="checks"><label><input type="checkbox" name="account_cleanliness"'+(d.cleanliness==='Good'?' checked':'')+'>Cleanliness</label></div>':report.kind==='Closing'?'':'<label>Cleanliness<select name="cleanliness">'+['Good','Poor'].map(v=>'<option'+(v===(d.cleanliness==='Good'?'Good':'Poor')?' selected':'')+'>'+v+'</option>').join('')+'</select></label>')+'<div class="checks">'+checks.map(key=>'<label><input type="checkbox" name="'+key+'"'+(d[key]?' checked':'')+'>'+esc(checkLabels[key])+'</label>').join('')+'</div>'+reviewEditFields(report)+'<label>Notes<textarea name="notes" maxlength="2000" rows="2">'+esc(d.notes)+'</textarea></label><p class="hint">Original photos and submission details are retained.</p><div class="edit-actions"><button type="submit">Save changes</button><button type="button" class="secondary" data-cancel-edit="'+id+'">Cancel</button></div></form>';
+ editor.hidden=false;editor.querySelector('input')?.focus();
+});
+$('reports').addEventListener('submit',async event=>{
+ if(!event.target.matches('.report-edit-form'))return;event.preventDefault();if(saving)return;
+ const report=visibleReports.find(r=>r.id===Number(event.target.dataset.reportId));if(!report?.can_edit)return;
+ const form=new FormData(event.target),body={store_id:Number($('outlet').value),kind:report.kind,event_time:form.get('event_time'),cleanliness:report.kind==='Opening'&&(isAccountsManager||report.details.report_profile==='accounts_manager')?(form.has('account_cleanliness')?'Good':'Poor'):form.get('cleanliness')||report.details.cleanliness,notes:form.get('notes')};
+ if(report.kind==='Opening'){body.successful_reviews=Number(form.get('successful_reviews')||0);body.total_customer_visits=Number(form.get('total_customer_visits')||0);if(!validReviewCounts(body))return;}
+ Object.keys(checkLabels).forEach(key=>body[key]=report.kind==='Display'?!!report.details[key]:form.has(key));
+ saving=true;setFormState();const fields=event.target.querySelectorAll('input,select,textarea,button');fields.forEach(field=>field.disabled=true);
+ try{await api('/reports/'+report.id,{method:'PATCH',body:JSON.stringify(body)});await load();message('Report details updated successfully.');}
+ catch(error){message(error.message,true);fields.forEach(field=>field.disabled=false);}
+ finally{saving=false;setFormState();}
+});
+
+$('overviewMetrics').addEventListener('click',event=>{const button=event.target.closest('[data-overview-filter]');if(!button)return;overviewFilter=Number(button.dataset.overviewFilter);void loadOverview();});
 $('overviewRefresh').onclick=()=>void loadOverview();
 $('outletCards').addEventListener('click',event=>{const button=event.target.closest('[data-review-outlet]');if(!button)return;$('outlet').value=button.dataset.reviewOutlet;showTab('history');void load();$('reports').scrollIntoView?.({behavior:'smooth',block:'start'});});
 
 
 function renderResponsibilities(data){
+ completedChecks=new Set((data.reports||[]).map(r=>r.kind));
+ for(const kind of ['Opening','Closing'])$('manager'+kind+'Photo').textContent=completedChecks.has(kind)?kind+': Completed':kind;
  $('responsibilityPanel').hidden=!canManage;
  const employees=data.employees||[],teams=data.responsibilities||{Opening:[],Closing:[]};
- $('responsibilityForm').hidden=!canManage;$('managerPhotoActions').hidden=!canManage&&!(data.my_responsibilities||[]).length;$('managerOpeningPhoto').hidden=!canManage&&!(data.my_responsibilities||[]).includes('Opening');$('managerClosingPhoto').hidden=!canManage&&!(data.my_responsibilities||[]).includes('Closing');$('uploadDisplayPhoto').hidden=!canManage;
+ $('responsibilityForm').hidden=!canManage;$('managerPhotoActions').hidden=!canManage&&!(data.my_responsibilities||[]).length;$('managerOpeningPhoto').hidden=!canManage&&!(data.my_responsibilities||[]).includes('Opening');$('managerClosingPhoto').hidden=!canManage&&!(data.my_responsibilities||[]).includes('Closing');$('uploadDisplayPhoto').hidden=isAccountsManager||!canManage;
  const duties=data.my_responsibilities||[];
  const choices=Array.from(document.querySelectorAll('#reportForm input[name="kind"]'));
- choices.forEach(input=>{input.disabled=!canManage&&['Opening','Closing'].includes(input.value)&&(teams[input.value]||[]).length>0&&!duties.includes(input.value);});
+ choices.forEach(input=>{input.disabled=!!captureBarrier(input.value)||(['Opening','Closing'].includes(input.value)&&completedChecks.has(input.value))||(!canManage&&['Opening','Closing'].includes(input.value)&&(teams[input.value]||[]).length>0&&!duties.includes(input.value));});
  const selected=choices.find(input=>input.checked);
- if(!canManage&&duties.length){const duty=choices.find(input=>input.value===duties[0]);if(duty&&(!selected||selected.disabled||!duties.includes(selected.value))){choices.forEach(input=>input.checked=input===duty);$('closingChecks').hidden=duty.value!=='Closing';}}
- else if(selected?.disabled){const available=choices.find(input=>!input.disabled);if(available){choices.forEach(input=>input.checked=input===available);$('closingChecks').hidden=available.value!=='Closing';}}
+ if(!canManage&&duties.length){const duty=choices.find(input=>input.value===duties[0]);if(duty&&!duty.disabled&&(!selected||selected.disabled||!duties.includes(selected.value))){choices.forEach(input=>input.checked=input===duty);setCheckVisibility(duty.value);}}
+ else if(selected?.disabled){const available=choices.find(input=>!input.disabled);if(available){choices.forEach(input=>input.checked=input===available);setCheckVisibility(available.value);}}
+ setCheckVisibility(choices.find(input=>input.checked)?.value||'Opening');
  $('dutySelect').innerHTML=choices.filter(input=>!input.disabled).map(input=>'<option value="'+input.value+'"'+(input.checked?' selected':'')+'>'+input.value+'</option>').join('');
 
 
- $('myResponsibilities').textContent=(data.my_responsibilities||[]).length?'Your responsibilities: '+data.my_responsibilities.join(' and ')+'. Open Daily updates, choose your check and capture photos.':'You have no opening or closing responsibility assigned.';
+ $('myResponsibilities').hidden=canManage;
+ $('myResponsibilities').textContent=canManage?'':(data.my_responsibilities||[]).length?'Your responsibilities: '+data.my_responsibilities.join(' and ')+'. Open Daily updates, choose your check and capture photos.':'You have no opening or closing responsibility assigned.';
  for(const [kind,id] of [['Opening','openingTeam'],['Closing','closingTeam']]){
-  $(kind.toLowerCase()+'Selection').textContent=employees.filter(e=>teams[kind].includes(e.id)).map(e=>e.name).join(', ')||'Select employees';
+  $(kind.toLowerCase()+'Selection').textContent=employees.filter(e=>teams[kind].includes(e.id)).map(e=>e.name).join(', ')||'Optional ? select employees';
   $(id).innerHTML=employees.map(e=>'<label><input type="checkbox" name="'+kind.toLowerCase()+'" value="'+e.id+'"'+(teams[kind].includes(e.id)?' checked':'')+'><span>'+esc(e.name)+'</span></label>').join('')||'<p>No active employees in this outlet.</p>';
  }
  $('assignedTeams').replaceChildren();
@@ -143,11 +231,12 @@ $('responsibilityForm').onsubmit=async event=>{
  catch(error){message(error.message,true);}finally{saving=false;setFormState();}
 };
 
-async function managerCapture(kind){if(loading||saving||$('day').value!==today)return;const choice=Array.from(document.querySelectorAll('#reportForm input[name="kind"]')).find(input=>input.value===kind);if(!choice||choice.disabled)return;showTab('daily');$('dutySelect').value=kind;$('dutySelect').onchange();$('daily').scrollIntoView?.({behavior:'smooth',block:'start'});await $('startCamera').onclick();}
+async function managerCapture(kind){if(loading||saving||$('day').value!==today||completedChecks.has(kind))return;const choice=Array.from(document.querySelectorAll('#reportForm input[name="kind"]')).find(input=>input.value===kind);if(!choice||choice.disabled)return;showTab('daily');$('dutySelect').value=kind;$('dutySelect').onchange();$('daily').scrollIntoView?.({behavior:'smooth',block:'start'});await $('startCamera').onclick();}
 $('managerOpeningPhoto').onclick=()=>managerCapture('Opening');
 $('managerClosingPhoto').onclick=()=>managerCapture('Closing');
-$('dutySelect').onchange=()=>{const kind=$('dutySelect').value;document.querySelectorAll('#reportForm input[name="kind"]').forEach(input=>input.checked=input.value===kind);photos=[];photoCapturedAt=0;renderPreviews();stopCamera();$('closingChecks').hidden=kind!=='Closing';};
+$('dutySelect').onchange=()=>{const kind=$('dutySelect').value;if(captureBarrier(kind)){message(captureBarrier(kind),true);return;}document.querySelectorAll('#reportForm input[name="kind"]').forEach(input=>input.checked=input.value===kind);photos=[];photoCapturedAt=0;renderPreviews();stopCamera();setCheckVisibility(kind);};
 $('uploadDisplayPhoto').onclick=()=>managerCapture('Display');
-async function init(){setFormState();setTime();try{const data=await api('/bootstrap');today=data.today;canManage=data.can_manage;isLeadership=Boolean(data.is_leadership);$('leadership').hidden=!isLeadership;$('dashboardTitle').textContent=isLeadership?data.role+' Dashboard':'Manager Dashboard';$('dashboardIntro').textContent=isLeadership?'Review manager submissions and outlet readiness in one place.':'';$('dashboardIntro').hidden=!isLeadership;if(isLeadership)showTab('history');$('todayLabel').textContent='Today · '+today;$('day').value=today;$('day').max=today;$('outlet').innerHTML=data.stores.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join('')||'<option value="">No assigned outlet</option>';$('outlet').disabled=false;await load();await loadOverview();}catch(error){message(error.message,true);}}
+$('viewSubmittedReports').onclick=()=>{const visible=$('viewSubmittedReports').textContent==='Hide';if(visible){$('history').hidden=true;document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed','false'));$('viewSubmittedReports').textContent='View';$('viewSubmittedReports').setAttribute('aria-expanded','false');}else{showTab('history');$('reports').scrollIntoView?.({behavior:'smooth',block:'start'});}};
+async function init(){setFormState();setTime();try{const data=await api('/bootstrap');today=data.today;canManage=data.can_manage;isLeadership=Boolean(data.is_leadership);isAccountsManager=data.role==='AccountsManager';document.body.classList.toggle('accounts-manager',isAccountsManager);$('leadership').hidden=!isLeadership;$('dashboardTitle').textContent=isLeadership?data.role+' Dashboard':'Manager Dashboard';$('dashboardIntro').textContent=isLeadership?'Review manager submissions and outlet readiness in one place.':'';$('dashboardIntro').hidden=!isLeadership;showTab('history');$('todayLabel').textContent='Today · '+today;$('day').value=today;$('day').max=today;$('outlet').innerHTML=data.stores.map(s=>'<option value="'+s.id+'">'+esc(s.name)+'</option>').join('')||'<option value="">No assigned outlet</option>';$('outlet').disabled=false;await load();await loadOverview();}catch(error){message(error.message,true);}}
 void init();
 })();

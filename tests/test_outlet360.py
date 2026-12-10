@@ -90,6 +90,111 @@ class Outlet360Tests(unittest.TestCase):
         self.assertEqual(summary, {'total': 2, 'present': 0, 'weekly_off': 1, 'leave': 1, 'not_checked_in': 0})
 
 
+    def test_opening_and_closing_reject_multiple_photos(self):
+        for kind in ['Opening', 'Closing']:
+            payload = self.report()
+            payload['kind'] = kind
+            payload['photos'] = [self.photo, self.photo]
+            response = self.client.post('/api/outlet360/reports', json=payload)
+            self.assertEqual(response.status_code, 422)
+            self.assertIn('exactly one photo', response.json()['detail'])
+
+    def test_edit_retains_photos_and_submission_and_checks_permissions(self):
+        created = self.client.post('/api/outlet360/reports', json=self.report()).json()
+        report = self.db.get(models.OutletReport, created['id'])
+        submitted = report.submitted_at
+        photo_ids = [p.id for p in self.db.query(models.OutletPhoto).all()]
+        payload = self.report()
+        payload.pop('photos')
+        payload['event_time'] = '10:30'
+        payload['notes'] = 'Corrected details'
+        path = f"/api/outlet360/reports/{report.id}"
+        self.assertEqual(self.client.patch(path, json=payload).status_code, 200)
+        import json
+        self.assertEqual(json.loads(report.details)['event_time'], '10:30')
+        self.assertEqual(report.submitted_at, submitted)
+        self.assertEqual([p.id for p in self.db.query(models.OutletPhoto).all()], photo_ids)
+        report.user_id = 2
+        self.db.commit()
+        self.assertEqual(self.client.patch(path, json=payload).status_code, 403)
+        self.db.add(models.OutletResponsibility(store_id=1, user_id=1, kind='Opening', assigned_by=2))
+        self.db.commit()
+        self.assertEqual(self.client.patch(path, json=payload).status_code, 200)
+        payload['store_id'] = 2
+        self.assertEqual(self.client.patch(path, json=payload).status_code, 422)
+
+    def test_opening_google_review_counts_persist_and_validate(self):
+        payload = self.report()
+        payload.update(successful_reviews=3, total_customer_visits=8)
+        response = self.client.post('/api/outlet360/reports', json=payload)
+        self.assertEqual(response.status_code, 201)
+        import json
+        details = json.loads(self.db.get(models.OutletReport, response.json()['id']).details)
+        self.assertEqual(details['successful_reviews'], 3)
+        self.assertEqual(details['total_customer_visits'], 8)
+        for reviews, visits in [(-1, 8), (9, 8), (1.5, 8)]:
+            payload.update(successful_reviews=reviews, total_customer_visits=visits)
+            self.assertEqual(self.client.post('/api/outlet360/reports', json=payload).status_code, 422)
+
+    def test_accounts_manager_has_outlet_manager_permissions(self):
+        self.user.role = 'AccountsManager'
+        self.other.store_id = 1
+        self.db.commit()
+        data = self.client.get('/api/outlet360/bootstrap').json()
+        self.assertTrue(data['can_manage'])
+        self.assertFalse(data['is_leadership'])
+        self.assertEqual([store['id'] for store in data['stores']], [1])
+        self.assertEqual(self.client.get('/api/outlet360/overview', params={'day': '2026-12-01'}).status_code, 403)
+        self.assertEqual(self.client.put('/api/outlet360/responsibilities/1', json={
+            'opening': [2], 'closing': [2]}).status_code, 200)
+        for kind in ['Opening', 'Closing']:
+            payload = self.report()
+            payload['kind'] = kind
+            response = self.client.post('/api/outlet360/reports', json=payload)
+            self.assertEqual(response.status_code, 201, response.text)
+            patch = dict(payload)
+            patch.pop('photos')
+            patch['notes'] = 'Updated by Accounts Manager'
+            self.assertEqual(self.client.patch(
+                f"/api/outlet360/reports/{response.json()['id']}", json=patch).status_code, 200)
+        display = self.report()
+        display['kind'] = 'Display'
+        self.assertEqual(self.client.post('/api/outlet360/reports', json=display).status_code, 403)
+        self.assertEqual(self.client.get('/api/outlet360/dashboard', params={
+            'store_id': 2, 'day': '2026-12-01'}).status_code, 403)
+
+    def test_daily_photo_sequence(self):
+        payload = self.report()
+        for kind in ['Display', 'Closing']:
+            payload['kind'] = kind
+            self.assertEqual(self.client.post('/api/outlet360/reports', json=payload).status_code, 409)
+        for kind in ['Opening', 'Display', 'Closing']:
+            payload['kind'] = kind
+            self.assertEqual(self.client.post('/api/outlet360/reports', json=payload).status_code, 201)
+        payload['kind'] = 'Display'
+        self.assertEqual(self.client.post('/api/outlet360/reports', json=payload).status_code, 409)
+
+    def test_manager_and_team_share_one_daily_opening_and_closing(self):
+        self.user.role = 'Supervisor'
+        self.other.store_id = 1
+        self.db.commit()
+        for kind in ['Opening', 'Closing']:
+            self.db.add(models.OutletResponsibility(store_id=1, user_id=1, kind=kind, assigned_by=1))
+        self.db.commit()
+        for kind in ['Opening', 'Closing']:
+            if kind == 'Closing':
+                display = self.report()
+                display['kind'] = 'Display'
+                self.assertEqual(self.client.post('/api/outlet360/reports', json=display).status_code, 201)
+            payload = self.report()
+            payload['kind'] = kind
+            self.assertEqual(self.client.post('/api/outlet360/reports', json=payload).status_code, 201)
+            self.assertEqual(self.client.post('/api/outlet360/reports', json=payload).status_code, 409)
+        self.user.role = 'SalesExecutive'
+        self.db.commit()
+        self.assertEqual(self.client.post('/api/outlet360/reports', json=self.report()).status_code, 409)
+        self.assertEqual(self.db.query(models.OutletReport).count(), 3)
+
 if __name__ == '__main__':
     unittest.main()
 

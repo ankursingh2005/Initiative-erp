@@ -7,7 +7,7 @@ from io import BytesIO
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy.orm import Session
 
@@ -20,7 +20,7 @@ from attendance_history import is_weekoff
 router = APIRouter(prefix="/api/outlet360", tags=["Outlet360"])
 IST = timezone(timedelta(hours=5, minutes=30))
 GLOBAL_ROLES = {"Admin", "Owner", "HR", "CEO", "Director", "MISExecutive"}
-MANAGERS = GLOBAL_ROLES | {"CategoryManager", "AsstSalesManager", "Supervisor"}
+MANAGERS = GLOBAL_ROLES | {"CategoryManager", "AsstSalesManager", "Supervisor", "AccountsManager"}
 
 
 def now():
@@ -43,6 +43,7 @@ class ReportInput(BaseModel):
     store_id: int
     kind: Literal["Opening", "Display", "Cleanliness", "Closing"]
     event_time: str = Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    photo_captured_at: datetime | None = None
     cleanliness: Literal["Good", "Needs attention", "Poor"]
     led_working: bool
     products_arranged: bool
@@ -50,10 +51,30 @@ class ReportInput(BaseModel):
     entrance_clean: bool
     counters_clean: bool
     floor_clean: bool
+    successful_reviews: int = Field(default=0, ge=0, strict=True)
+    total_customer_visits: int = Field(default=0, ge=0, strict=True)
     power_off: bool = False
     locked: bool = False
     notes: str = Field(default="", max_length=2000)
     photos: list[str] = Field(min_length=1, max_length=4)
+
+
+    @model_validator(mode='after')
+    def validate_review_counts(self):
+        if self.kind == 'Opening' and self.successful_reviews > self.total_customer_visits:
+            raise ValueError('Successful reviews cannot exceed total customer visits.')
+        return self
+
+
+class ReportEditInput(ReportInput):
+    # Editing details retains the original photos and capture timestamp.
+    photos: list[str] = Field(default_factory=list, max_length=0)
+
+
+def can_edit_report(db, user, report):
+    return (user.role in MANAGERS or report.user_id == user.id or
+            db.query(models.OutletResponsibility).filter_by(
+                store_id=report.store_id, user_id=user.id, kind=report.kind).first() is not None)
 
 
 class ComplaintInput(BaseModel):
@@ -177,6 +198,7 @@ def dashboard(store_id: int, day: date, db: Session = Depends(get_db), user=Depe
                 "leave": len(leave), "not_checked_in": len(ids) - len(present) - half_days * 0.5 - weekly_off - len(leave)},
         "reports": [{"id": r.id, "kind": r.kind, "submitted_at": r.submitted_at.isoformat(),
             "submitted_by": names.get(r.user_id, "Employee"), "details": json.loads(r.details),
+            "can_edit": can_edit_report(db, user, r),
             "photos": [p.id for p in photos if p.report_id == r.id]} for r in reports],
         "complaints": [{"id": c.id, "title": c.title, "description": c.description,
             "priority": c.priority, "status": c.status, "resolution": c.resolution,
@@ -187,14 +209,35 @@ def dashboard(store_id: int, day: date, db: Session = Depends(get_db), user=Depe
 @router.post("/reports", status_code=201)
 def create_report(data: ReportInput, db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
     check_store(db, user, data.store_id)
+    if user.role == 'AccountsManager' and data.kind not in {'Opening', 'Closing'}:
+        raise HTTPException(403, 'Accounts Manager can submit only Opening and Closing.')
+    if data.kind in {'Opening', 'Closing'} and len(data.photos) != 1:
+        raise HTTPException(422, 'Opening and Closing require exactly one photo each.')
     if data.kind in {'Opening', 'Closing'} and user.role not in MANAGERS:
         assigned = db.query(models.OutletResponsibility).filter_by(
             store_id=data.store_id, kind=data.kind).all()
         if assigned and user.id not in {a.user_id for a in assigned}:
             raise HTTPException(403, 'This duty is assigned to another employee. Ask your manager to assign you.')
-    images = [decode_photo(p) for p in data.photos]
+    # Serialize daily checks across managers and team members for this outlet.
+    db.query(models.Store).filter_by(id=data.store_id).with_for_update().first()
     stamp = now()
-    details = data.model_dump(exclude={"store_id", "kind", "photos"})
+    if data.kind in {'Opening', 'Closing'}:
+        existing = db.query(models.OutletReport).filter_by(
+            store_id=data.store_id, report_date=stamp.date(), kind=data.kind).first()
+        if existing:
+            raise HTTPException(409, f'{data.kind} has already been submitted for this outlet today.')
+    daily = {r.kind for r in db.query(models.OutletReport).filter_by(
+        store_id=data.store_id, report_date=stamp.date()).all()}
+    if 'Closing' in daily:
+        raise HTTPException(409, 'Closing is completed. No more daily photos can be submitted today.')
+    prerequisite = ({'Closing': 'Opening'} if user.role == 'AccountsManager' else
+                    {'Display': 'Opening', 'Closing': 'Display'}).get(data.kind)
+    if prerequisite and prerequisite not in daily:
+        raise HTTPException(409, f'Submit {prerequisite} before {data.kind}.')
+    images = [decode_photo(p) for p in data.photos]
+    details = data.model_dump(mode="json", exclude={"store_id", "kind", "photos"})
+    if user.role == 'AccountsManager':
+        details['report_profile'] = 'accounts_manager'
     report = models.OutletReport(store_id=data.store_id, user_id=user.id, kind=data.kind,
         report_date=stamp.date(), submitted_at=stamp, details=json.dumps(details))
     db.add(report)
@@ -202,6 +245,29 @@ def create_report(data: ReportInput, db: Session = Depends(get_db), user=Depends
     db.add_all([models.OutletPhoto(report_id=report.id, image=img) for img in images])
     db.commit()
     return {"id": report.id, "day": stamp.date().isoformat()}
+
+
+@router.patch('/reports/{report_id}')
+def edit_report(report_id: int, data: ReportEditInput,
+                db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
+    report = db.query(models.OutletReport).filter_by(id=report_id).with_for_update().first()
+    if not report:
+        raise HTTPException(404, 'Report not found')
+    check_store(db, user, report.store_id)
+    if not can_edit_report(db, user, report):
+        raise HTTPException(403, 'Only the submitter, assigned team or manager can edit this report.')
+    if data.store_id != report.store_id or data.kind != report.kind:
+        raise HTTPException(422, 'The outlet and check type cannot be changed.')
+    if user.role == 'AccountsManager' and report.kind not in {'Opening', 'Closing'}:
+        raise HTTPException(403, 'Accounts Manager can edit only Opening and Closing.')
+    details = json.loads(report.details)
+    details.update(data.model_dump(mode='json', exclude={
+        'store_id', 'kind', 'photos', 'photo_captured_at'}))
+    details['edited_by'] = user.username
+    details['edited_at'] = now().isoformat()
+    report.details = json.dumps(details)
+    db.commit()
+    return {'id': report.id, 'message': 'Report details updated'}
 
 
 @router.get("/photos/{photo_id}")
