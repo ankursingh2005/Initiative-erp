@@ -31,7 +31,7 @@ test('captured photo is posted with outlet and checks, then clears camera',async
  assert.ok(call);const body=JSON.parse(call.options.body);assert.equal(body.store_id,1);assert.equal(body.kind,'Opening');assert.equal(body.led_working,true);assert.equal(body.floor_clean,false);assert.deepEqual(body.photos,['data:image/jpeg;base64,captured']);assert.ok(Number.isFinite(Date.parse(body.photo_captured_at)));assert.equal(stopped,true);assert.equal(s.element('outlet').disabled,false);
 });
 
-test('leadership sees managers and pending checks across outlets',async()=>{const s=setup({leadership:true});await tick();assert.equal(s.element('leadership').hidden,false);assert.equal(s.element('dashboardTitle').textContent,'HR Dashboard');assert.match(s.element('outletCards').innerHTML,/Manager One/);assert.match(s.element('outletCards').innerHTML,/Opening: <b class="check-time">Pending/);assert.match(s.element('outletCards').innerHTML,/Review outlet/);assert.ok(s.calls.some(c=>c.path.includes('/overview?')));});
+test('leadership sees managers and pending checks across outlets',async()=>{const s=setup({leadership:true});await tick();assert.equal(s.element('leadership').hidden,false);assert.equal(s.element('dashboardTitle').textContent,'HR Dashboard');assert.match(s.element('outletCards').innerHTML,/MANAGER ONE/);assert.match(s.element('outletCards').innerHTML,/Opening: <b class="check-time">Pending/);assert.match(s.element('outletCards').innerHTML,/Review outlet/);assert.ok(s.calls.some(c=>c.path.includes('/overview?')));});
 
 test('Display photo opens live camera directly',async()=>{
  const s=setup({dailyReports:[dailyReport('Opening')]});await tick();let opened=false;
@@ -213,7 +213,7 @@ test('Opening and Closing allow one captured photo and block reopening camera fo
 test('submitted details button opens report history for outlet users',async()=>{
  const s=setup({dailyReports:[dailyReport('Opening')]});await tick();let scrolled=false;
  s.element('reports').scrollIntoView=()=>{scrolled=true;};assert.equal(s.element('viewSubmittedReports').textContent,'Hide');s.element('viewSubmittedReports').onclick();assert.equal(s.element('history').hidden,true);assert.equal(s.element('viewSubmittedReports').textContent,'View');s.element('viewSubmittedReports').onclick();
- assert.equal(scrolled,true);assert.equal(s.element('viewSubmittedReports').textContent,'Hide');assert.match(s.element('reports').innerHTML,/Manager/);assert.match(s.element('reports').innerHTML,/Opening/);
+ assert.equal(scrolled,true);assert.equal(s.element('viewSubmittedReports').textContent,'Hide');assert.match(s.element('reports').innerHTML,/MANAGER/);assert.match(s.element('reports').innerHTML,/Opening/);
 });
 
 test('editing saves details to existing report without posting new photos',async()=>{
@@ -309,4 +309,15 @@ test('team assigned both duties advances to Closing when earlier checks are comp
  const choices=['Opening','Closing','Display','Cleanliness'].map(value=>({value,checked:value==='Opening',disabled:false}));
  s.context.document.querySelectorAll=selector=>selector.includes('input[name="kind"]')?choices:[];s.element('refresh').onclick();await tick();
  assert.equal(choices.find(c=>c.value==='Closing').checked,true);assert.equal(choices.find(c=>c.value==='Closing').disabled,false);
+});
+
+test('Review outlet opens details in place with no scroll and returns them on close',async()=>{
+ const s=setup({leadership:true});await tick();let scrolled=false,moved=false,restored=false;
+ s.element('history').hidden=true;s.element('reports').scrollIntoView=()=>{scrolled=true;};
+ s.element('outletReviewBody').append=node=>{moved=node===s.element('history');};s.element('historyHome').append=node=>{restored=node===s.element('history');};
+ const dialog=s.element('outletReview');dialog.showModal=()=>{dialog.open=true;};dialog.close=()=>{dialog.open=false;dialog.listeners.close();};s.element('closeOutletReview').focus=()=>{};
+ const button={dataset:{reviewOutlet:'1'},closest:()=>({querySelector:()=>({textContent:'Outlet A'})})};
+ s.element('outletCards').listeners.click({target:{closest:()=>button}});await tick();
+ assert.equal(dialog.open,true);assert.equal(moved,true);assert.equal(scrolled,false);assert.equal(s.element('history').hidden,false);assert.match(s.element('outletReviewTitle').textContent,/Outlet A/);
+ s.element('closeOutletReview').onclick();assert.equal(dialog.open,false);assert.equal(restored,true);assert.equal(s.element('history').hidden,true);
 });

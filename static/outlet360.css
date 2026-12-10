@@ -479,3 +479,175 @@ body:has(#photoViewer[open]){overflow:hidden}
  .manager-capture-buttons>button{flex:0 0 auto;min-width:80px;min-height:46px;height:46px;padding:8px 10px;font-size:14px;white-space:nowrap}
  .manager-capture-buttons #viewSubmittedReports{min-height:46px;height:46px;flex:0 0 auto}
 }
+
+/* Review an outlet in place without navigating or scrolling the dashboard. */
+#outletReview{width:min(1280px,calc(100% - 32px));max-width:none;max-height:90dvh;padding:0;border:1px solid #d7e3f2;border-radius:16px;background:#f5f8fd;color:#193b64;box-shadow:0 24px 70px #102a4b40;overflow:auto}
+#outletReview::backdrop{background:#102a4b99}
+.outlet-review-toolbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid #dae4f2;background:#fff}
+.outlet-review-toolbar h2{font-size:19px;margin:0}
+#closeOutletReview{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:0;border:1px solid #cad8ea;background:#eff4fc;color:#234f87;border-radius:9px;font-size:28px;font-weight:400}
+#outletReviewBody{padding:16px}#outletReviewBody #history{margin:0;padding:16px}#outletReviewBody #history>.section-title{margin-bottom:10px}
+body:has(#outletReview[open]){overflow:hidden}
+@media(max-width:760px),(pointer:coarse) and (max-width:1200px){#outletReview{width:calc(100% - 16px);max-height:94dvh;border-radius:12px}.outlet-review-toolbar{padding:10px 12px}.outlet-review-toolbar h2{font-size:17px}#outletReviewBody{padding:8px}#outletReviewBody #history{padding:10px}}
+
+/* Stronger mobile typography and contrast, including desktop-site mode. */
+@media(max-width:760px),(pointer:coarse) and (max-width:1200px){
+ body{background:#edf2f9;color:#142b49;font-size:16px;line-height:1.55;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+ main{padding-inline:12px}
+ h2{font-size:22px;color:#102e54;font-weight:750}
+ .hero{background:linear-gradient(115deg,#102f57,#155b8a);box-shadow:0 5px 18px #12365e1a}
+ .hero h1{color:#fff;font-size:26px;font-weight:750}.hero .eyebrow{color:#c7f5ff;font-size:12px;font-weight:700}
+ .manager-photo-actions{background:#e4efff;border-color:#a9c4eb;box-shadow:0 3px 12px #193b6409}
+ .manager-photo-actions strong{font-size:17px;font-weight:750;color:#173d6b}
+ .manager-capture-buttons>button{font-size:15px;font-weight:700;background:#174c95;color:#fff;min-height:48px}
+ .manager-capture-buttons>button:disabled{opacity:1;background:#d4dfed;color:#304865;border-color:#b3c5dd;cursor:default}
+ .manager-capture-buttons #viewSubmittedReports{font-size:15px;font-weight:700;color:#123e77;border:1px solid #91b0d7;background:#fff}
+ .capture-date input{color:#173a64;border-color:#8faad0;font-weight:650;background:#fff}
+ #overviewMetrics{gap:10px}
+ #overviewMetrics .overview-filter{padding:15px 12px;border-color:#c3d2e7;box-shadow:0 3px 10px #193b6408}
+ #overviewMetrics .overview-filter strong{font-size:30px;line-height:1.2;font-weight:800}
+ #overviewMetrics .overview-filter span{font-size:14px;line-height:1.4;color:#263e60;font-weight:700;margin-top:5px}
+ #overviewMetrics .overview-filter[aria-pressed=true]{background:#e8f0ff;border-color:#2861b2;box-shadow:0 0 0 2px #2861b22b}
+ .outlet-card{background:#fff;border-color:#c2d2e8;box-shadow:0 5px 16px #183a6510;padding:16px}
+ .outlet-heading h3{font-size:23px;color:#10345e;font-weight:750;line-height:1.3}
+ .outlet-subtitle{font-size:14px;font-weight:600;color:#425b7c}
+ .outlet-card p{font-size:14px;color:#273f60;line-height:1.6}
+ .outlet-card p b{color:#132f54;font-weight:750}
+ .outlet-card .completion{background:#edf3fc}.outlet-card .completion span,.outlet-card .completion b{font-size:13px;color:#29466e;font-weight:650}
+ .outlet-card .assigned-team-summary{background:#f1f5fc;border-color:#d2deef}
+ .outlet-card .assigned-team-summary p{font-size:14px;color:#273f60}
+ .outlet-card .assigned-team-summary b{font-size:12px;color:#304f76}
+ .outlet-card .chips>span{font-size:13px;font-weight:700;line-height:1.5;min-height:48px;padding:7px;background:#e4f3ea;color:#125337;border:1px solid #add4bd}
+ .outlet-card .chips>span.failed{background:#fff1d9;color:#804100;border-color:#e7bb78}
+ .outlet-attendance .attendance-present{background:#e1f2e8;color:#095d43}
+ .outlet-attendance .attendance-absent{background:#fce7e8;color:#a01f2c}
+ .outlet-card .outlet-attendance strong{font-size:31px;font-weight:800}
+ .outlet-attendance span{font-size:14px;font-weight:700}
+ .outlet-card .attendance-detail{font-size:13px;color:#344e71}
+ .outlet-card>button{font-size:15px;font-weight:700;min-height:48px;background:#173f78}
+ .outlet-control-strip{border-color:#bdcee5;background:#fff;box-shadow:0 4px 14px #193b6409}
+ .outlet-control-strip label{font-size:14px;font-weight:700;color:#263e60}
+ .outlet-control-strip select,.outlet-control-strip input,.outlet-control-strip .employee-dropdown summary{font-size:16px;color:#193755;border-color:#9db5d5;font-weight:600}
+ .outlet-control-strip #metrics .metric strong{font-size:25px;font-weight:800}
+ .outlet-control-strip #metrics .metric span{font-size:13px;font-weight:650;color:#304967}
+ .tabs button{font-size:14px;font-weight:700;color:#29496f;background:#e2eaf6;min-height:46px}
+ .tabs button[aria-pressed=true]{color:#fff;background:#173f78}
+ .tab-panel{border-color:#c1d1e7;background:#fff}
+ .section-title p,.empty{font-size:14px;color:#3b5374}
+ .history-column-title h3{font-size:20px;font-weight:750}
+ .history-column-title .history-meta small{font-size:13px;color:#273e5d;font-weight:700;line-height:1.6}
+ .history-half .record{border-color:#c6d5e7;background:#fff}
+ .history-half .chips span,.history-opening .chips span{font-size:13px;font-weight:700;line-height:1.45;color:#114c2b;min-height:40px;background:#e4f2e9;border-color:#a2ccb3}
+ .history-half .chips span.failed{color:#8a2020;background:#fce6e6;border-color:#dba2a2}
+ .history-meta .report-edit-button{font-size:14px;font-weight:700;border-color:var(--history-accent);color:var(--history-accent);background:#fff}
+ .history-opening .review-stat>span,.review-stat>span{font-size:13px;color:#314c6e;font-weight:650}
+ .history-opening .review-summary-heading>strong{font-size:14px;color:#193e6b}
+ .history-opening .review-summary .review-stat>b{font-size:25px;font-weight:800}
+ .history-opening .review-summary .review-rate{font-size:12px;font-weight:700;color:#145238}
+ .report-edit-form label,.google-review-fields label,.checks label{font-size:15px;color:#223e61}
+ .outlet-review-toolbar{background:#183f71;border-bottom-color:#183f71}.outlet-review-toolbar h2{color:#fff;font-size:18px;font-weight:700}
+ #closeOutletReview{color:#fff;background:#ffffff18;border-color:#91accf}
+}
+@media(pointer:coarse) and (min-width:761px) and (max-width:1200px){
+ .outlet-card p,.outlet-card .assigned-team-summary p,.outlet-card .chips>span,.history-half .chips span,.history-opening .chips span,.history-column-title .history-meta small{font-size:18px}
+ .outlet-heading h3{font-size:28px}.outlet-card>button,.manager-capture-buttons>button,.tabs button{font-size:19px;min-height:54px}
+ #overviewMetrics .overview-filter span{font-size:18px}.outlet-control-strip label{font-size:18px}
+ .history-opening .review-stat>span,.history-opening .review-summary-heading>strong{font-size:18px}
+}
+
+/* Adapt report content to card width, not just the browser viewport. */
+#outletReviewBody{container-type:inline-size;container-name:review-layout;min-width:0}
+.history-half{container-type:inline-size;container-name:report-card;min-width:0}
+.history-half .record{min-width:0;max-width:100%}
+.history-half .record>.chips{min-width:0;max-width:100%}
+.history-half .chips>span{min-width:0;max-width:100%;white-space:normal;align-items:center;flex-wrap:nowrap;overflow-wrap:anywhere;word-break:normal;gap:5px}
+.history-half .chips>span::before{flex-shrink:0}
+.history-half .chips .check-label{display:block;min-width:0;max-width:100%;font:inherit;line-height:1.4;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+.history-half .history-column-title{flex-wrap:wrap;overflow:visible;min-width:0}
+.history-column-title .history-meta{flex-wrap:wrap;min-width:0;max-width:100%;gap:6px}
+.history-column-title .history-meta small{white-space:normal;overflow-wrap:anywhere;min-width:0;line-height:1.5}
+.history-meta .report-edit-button{flex-shrink:0}
+.review-stat-grid,.review-stat{min-width:0}.review-stat>span{overflow-wrap:anywhere}
+@container review-layout (max-width:1000px){
+ .opening-closing-history,.accounts-manager .opening-closing-history{grid-template-columns:minmax(0,1fr);gap:14px}
+}
+@container report-card (max-width:480px){
+ .history-half .record{grid-template-columns:90px minmax(0,1fr);gap:10px;padding:12px}
+ .history-half .record>.chips{grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(36px,auto);gap:6px}
+ .history-half .chips>span{padding:6px;font-size:12px;min-height:36px}
+ .history-half .record .photos a{max-width:90px}.history-half .record .photos img{width:82px;height:100px}
+ .history-column-title .history-meta{flex-basis:100%;margin:0;justify-content:space-between;text-align:left}
+ .history-column-title .history-meta small{font-size:12px}
+ .history-opening .record>.review-summary{grid-template-columns:minmax(0,1fr);padding:10px}
+ .history-opening .review-summary-heading{flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap}
+ .history-opening .review-summary-heading>strong{font-size:13px}
+ .history-opening .review-stat>span{font-size:12px}
+}
+@container report-card (max-width:300px){
+ .history-half .record{grid-template-columns:minmax(0,1fr)}
+ .history-half .record>.photos{grid-column:1;grid-row:1}
+ .history-half .record>.chips{grid-column:1;grid-row:2}
+}
+@media(max-width:760px),(pointer:coarse) and (max-width:1200px){
+ #outletReview{box-sizing:border-box;width:calc(100% - 16px);max-width:calc(100% - 16px);overflow-x:hidden}
+ #outletReviewBody,#outletReviewBody #history{min-width:0;max-width:100%;box-sizing:border-box}
+ .history-half .chips>span{font-size:13px;line-height:1.45}
+ .history-half .record>.chips{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+/* Bold, compact Google Review scorecard. */
+.history-opening .record>.review-summary{border:1px solid #afc8ea;border-left:4px solid #2464b5;background:linear-gradient(120deg,#edf5ff,#f6f9ff);box-shadow:0 3px 12px #245bb712;padding:10px 12px}
+.history-opening .review-summary-heading>strong{font-size:14px;font-weight:800;color:#123c72;letter-spacing:.1px}
+.history-opening .review-summary .review-star{width:26px;height:26px;border:1px solid #e7c76b;border-radius:8px;background:#ffedb5;color:#a86700;font-size:19px}
+.history-opening .review-summary .review-rate{font-size:11px;font-weight:800;color:#075b3f;background:#d9f2e5;border-color:#9fcfb5;padding:3px 8px}
+.history-opening .review-stat{background:#fff;border:1px solid #c7d8ee;padding:9px 10px;gap:7px;box-shadow:0 2px 5px #18345a05}
+.history-opening .review-stat>span{font-size:12px;font-weight:750;color:#29476c;line-height:1.4}
+.history-opening .review-summary .review-stat>b{font-size:29px;font-weight:850;line-height:1.05;color:#1b4f91;letter-spacing:-.5px}
+.history-opening .review-summary .review-stat-success{border-top:3px solid #229b70}
+.history-opening .review-summary .review-stat-success>b{color:#096341}
+.history-opening .review-stat:not(.review-stat-success){border-top:3px solid #3677c4}
+.history-opening .review-progress{height:6px;background:#d6e3f4;margin-top:2px}
+.history-opening .review-progress>span{background:linear-gradient(90deg,#15966d,#2765c0)}
+@container report-card (max-width:480px){.history-opening .review-summary-heading>strong{font-size:14px}.history-opening .review-stat>span{font-size:12px}.history-opening .review-summary .review-stat>b{font-size:28px}}
+@media(max-width:760px),(pointer:coarse) and (max-width:1200px){.history-opening .review-summary-heading>strong{font-size:15px}.history-opening .review-stat>span{font-size:13px}.history-opening .review-summary .review-rate{font-size:12px}}
+
+/* Compact report review without crowding labels. */
+#outletReviewBody{padding:10px}#outletReviewBody #history{padding:8px}
+#history .opening-closing-history{margin-top:0;gap:12px}
+.history-half{padding:0 10px 10px;border-radius:12px}
+.history-half .history-column-title{margin:0 -10px 8px;padding:9px 12px;gap:7px}
+.history-column-title h3{font-size:17px}.history-column-title::before{width:24px;height:24px;flex-basis:24px;font-size:16px}
+.history-column-title .history-meta{gap:5px}.history-column-title .history-meta small{font-size:11px;line-height:1.4}
+.history-meta .report-edit-button{min-height:30px;height:auto;padding:4px 9px;font-size:12px}
+.history-half .record{padding:10px;margin-top:0;border-radius:10px;gap:8px;grid-template-columns:76px minmax(0,1fr)}
+.history-half .record .photos a{max-width:76px;padding:3px}.history-half .record .photos img{width:68px;height:82px}
+.history-half .record>.chips{gap:5px;grid-auto-rows:minmax(30px,auto)}
+.history-half .chips>span,.history-opening .chips>span{min-height:30px;padding:4px 6px;font-size:12px;line-height:1.35;gap:5px}
+.history-half .chips>span::before{width:16px;height:16px;flex-basis:16px;font-size:11px}
+.history-opening .record>.review-summary{padding:8px;gap:6px;margin:0;border-left-width:3px}
+.history-opening .review-summary-heading{margin:0;gap:6px}
+.history-opening .review-summary-heading>strong{font-size:12px;gap:5px}
+.history-opening .review-summary .review-star{width:21px;height:21px;font-size:15px;border-radius:6px}
+.history-opening .review-summary .review-rate{font-size:10px;padding:2px 7px}
+.history-opening .review-stat-grid{gap:6px}
+.history-opening .review-stat{padding:6px 8px;gap:4px}
+.history-opening .review-stat>span{font-size:11px;line-height:1.3}
+.history-opening .review-summary .review-stat>b{font-size:23px;line-height:1}
+.history-opening .review-progress{height:4px;margin:0}
+@container report-card (max-width:480px){
+ .history-half .record{grid-template-columns:76px minmax(0,1fr);padding:9px;gap:7px}
+ .history-half .record>.chips{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+ .history-half .record .photos a{max-width:76px}.history-half .record .photos img{width:68px;height:82px}
+ .history-opening .record>.review-summary{padding:7px;gap:6px}
+ .history-opening .review-summary-heading>strong{font-size:12px}.history-opening .review-stat>span{font-size:11px}
+}
+@media(max-width:760px),(pointer:coarse) and (max-width:1200px){
+ #outletReviewBody{padding:6px}#outletReviewBody #history{padding:6px}
+ .history-half .history-column-title{padding:8px 10px;gap:6px}.history-column-title h3{font-size:17px}
+ .history-column-title .history-meta small{font-size:12px}
+ .history-meta .report-edit-button{min-height:36px;padding:6px 10px;font-size:12px}
+ .history-half .chips>span,.history-opening .chips>span{font-size:12px;min-height:32px}
+ .history-opening .review-summary-heading>strong{font-size:13px}.history-opening .review-summary .review-rate{font-size:11px}
+ .history-opening .review-stat>span{font-size:12px}.history-opening .review-summary .review-stat>b{font-size:24px}
+}
+@container report-card (max-width:280px){.history-half .record{grid-template-columns:minmax(0,1fr)}.history-half .record>.photos{grid-column:1;grid-row:1}.history-half .record>.chips{grid-column:1;grid-row:2}}
