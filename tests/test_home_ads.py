@@ -1,6 +1,6 @@
 import io
 import unittest
-from types import SimpleNamespace
+from datetime import datetime
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -15,9 +15,11 @@ from home_ads import router
 class HomeAdsTests(unittest.TestCase):
     def setUp(self):
         self.engine = create_engine('sqlite://', connect_args={'check_same_thread': False}, poolclass=StaticPool)
-        models.HomeAdvertisement.__table__.create(self.engine)
+        models.Base.metadata.create_all(self.engine)
         self.db = Session(self.engine)
-        self.user = SimpleNamespace(role='Admin')
+        self.user = models.User(id=1, username='Admin', email='admin@test', password_hash='unused', role='Admin')
+        self.db.add(self.user)
+        self.db.commit()
         app = FastAPI()
         app.include_router(router)
         app.dependency_overrides[get_db] = lambda: self.db
@@ -28,6 +30,40 @@ class HomeAdsTests(unittest.TestCase):
         self.client.close()
         self.db.close()
         self.engine.dispose()
+
+    def test_erp_form_is_created_automatically_and_hidden_ad_hides_its_link(self):
+        result = self.client.put('/api/home-ad', data={'title': 'December incentive', 'visible': 'true'})
+        self.assertEqual(result.status_code, 200, result.text)
+        plan_id = result.json()['incentive_plan_id']
+        self.assertIsNotNone(plan_id)
+        self.assertEqual(self.db.get(models.IncentiveFormPlan, plan_id).name, 'December incentive')
+        self.db.expire_all()
+        self.user.role = 'SalesExecutive'
+        self.assertEqual(self.client.get('/api/home-ad').json()['incentive_plan_id'], plan_id)
+        self.user.role = 'Admin'
+        self.assertEqual(self.client.patch('/api/home-ad/visibility', data={'visible': 'false'}).status_code, 200)
+        self.user.role = 'SalesExecutive'
+        self.assertIsNone(self.client.get('/api/home-ad').json()['incentive_plan_id'])
+
+    def test_identical_save_keeps_form_but_offer_changes_preserve_previous_version(self):
+        first = self.client.put('/api/home-ad', data={'title': 'Plan One', 'message': 'Old terms'}).json()['incentive_plan_id']
+        identical = self.client.put('/api/home-ad', data={'title': 'Plan One', 'message': 'Old terms'}).json()['incentive_plan_id']
+        revised = self.client.put('/api/home-ad', data={'title': 'Plan One', 'message': 'New terms'}).json()['incentive_plan_id']
+        second = self.client.put('/api/home-ad', data={'title': 'Plan Two'}).json()['incentive_plan_id']
+        self.assertEqual(first, identical)
+        self.assertNotEqual(first, revised)
+        self.assertNotEqual(revised, second)
+        self.assertEqual(self.db.get(models.IncentiveFormPlan, first).description, 'Old terms')
+        self.assertEqual(self.db.get(models.IncentiveFormPlan, revised).description, 'New terms')
+
+    def test_offer_media_is_preserved_for_previous_versions(self):
+        first = self.client.put('/api/home-ad', data={'title': 'Old offer'}, files={
+            'media': ('old.png', b'old-image', 'image/png')}).json()['incentive_plan_id']
+        second = self.client.put('/api/home-ad', data={'title': 'New offer'}, files={
+            'media': ('new.png', b'new-image', 'image/png')}).json()['incentive_plan_id']
+        self.assertNotEqual(first, second)
+        self.assertEqual(self.db.get(models.IncentiveFormPlan, first).offer_media, b'old-image')
+        self.assertEqual(self.db.get(models.IncentiveFormPlan, second).offer_media, b'new-image')
 
     def test_save_reload_hide_show_clear(self):
         result = self.client.put('/api/home-ad', data={'title': 'Offer', 'message': 'Earn rewards', 'visible': 'true'},

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Date, DateTime, ForeignKey, Boolean, LargeBinary, Text
+from sqlalchemy import Column, Integer, String, Float, Date, DateTime, ForeignKey, Boolean, LargeBinary, Text, Numeric, UniqueConstraint
 from sqlalchemy.orm import relationship
 from datetime import datetime
 from database import Base
@@ -48,6 +48,8 @@ class OutletComplaint(Base):
 
 class HomeAdvertisement(Base):
     __tablename__ = "home_advertisement"
+    form_url = Column(String(2048), nullable=False, default="", server_default="")
+    incentive_plan_id = Column(Integer, ForeignKey("incentive_form_plans.id"), nullable=True)
     id = Column(Integer, primary_key=True)
     title = Column(String(160), nullable=False, default="")
     message = Column(Text, nullable=False, default="")
@@ -55,6 +57,38 @@ class HomeAdvertisement(Base):
     media = Column(LargeBinary, nullable=True)
     media_type = Column(String(80), nullable=True)
     version = Column(String(40), nullable=True)
+
+
+class IncentiveFormPlan(Base):
+    __tablename__ = "incentive_form_plans"
+    id = Column(Integer, primary_key=True)
+    name = Column(String(160), nullable=False)
+    description = Column(Text, nullable=False, default="")
+    active = Column(Boolean, nullable=False, default=True)
+    start_date = Column(Date, nullable=True)
+    end_date = Column(Date, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=False)
+    created_at = Column(DateTime, nullable=False)
+    offer_media = Column(LargeBinary, nullable=True)
+    offer_media_type = Column(String(80), nullable=True)
+
+
+class IncentiveFormEntry(Base):
+    __tablename__ = "incentive_form_entries"
+    __table_args__ = (UniqueConstraint("user_id", "request_id", name="uq_incentive_entry_request"),)
+    id = Column(Integer, primary_key=True)
+    plan_id = Column(Integer, ForeignKey("incentive_form_plans.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    request_id = Column(String(36), nullable=False)
+    invoice_no = Column(String(80), nullable=False)
+    invoice_date = Column(Date, nullable=False)
+    item_name = Column(String(200), nullable=False)
+    amount = Column(Numeric(12, 2), nullable=False)
+    sales_person_name = Column(String(120), nullable=False)
+    upi_mobile = Column(String(10), nullable=False)
+    submitted_at = Column(DateTime, nullable=False)
+    edited_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    edited_at = Column(DateTime, nullable=True)
 
 
 # ============================================================

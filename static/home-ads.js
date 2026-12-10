@@ -4,7 +4,7 @@
   const endpoint = base + '/api/home-ad';
   const token = localStorage.getItem('token');
   if (!token) return;
-  let saved = {}, savedMedia = '', draftMedia = '', busy = false;
+  let saved = {}, savedMedia = '', draftMedia = '', busy = false, bannerCount=null;
   const banner = document.createElement('section');
   banner.className = 'home-ad'; banner.hidden = true; banner.setAttribute('aria-label', 'Advertisement');
   document.querySelector('.infinity-stage').before(banner);
@@ -17,13 +17,19 @@
     }
     return path === '/media' ? response.blob() : response.json();
   }
+  function updateCount(ad,node=bannerCount){
+    if(!node)return;const count=ad.submission_count,valid=Number.isSafeInteger(count)&&count>0;
+    node.hidden=!valid;node.textContent=valid?String(count):'';node.setAttribute('aria-label',valid?count+' successful incentive submissions':'No incentive submissions');
+  }
   function draw(target, ad, mediaURL) {
     target.replaceChildren();
-    if (ad.title || ad.message || ad.media_type) {
-      const header = document.createElement('header'), badge = document.createElement('span');
+    let header;
+    if (ad.title || ad.message || ad.media_type || ad.incentive_plan_id) {
+      header = document.createElement('header'); const badge = document.createElement('span');
       header.className = 'home-ad-heading'; badge.className = 'home-ad-badge';
       badge.textContent = '\u2726 SPECIAL OFFER'; header.append(badge);
       if (ad.title) { const h = document.createElement('h2'); h.textContent = ad.title; header.append(h); }
+      const link=document.createElement('a');link.className='home-ad-form-link';link.textContent='Click & fill this form for incentive';link.href=base+'/incentive-forms?view=fill'+(Number.isInteger(Number(ad.incentive_plan_id))&&Number(ad.incentive_plan_id)>0?'&plan='+Number(ad.incentive_plan_id):'');const actions=document.createElement('div'),count=document.createElement('span');actions.className='home-ad-form-actions';count.className='home-ad-submission-count';count.setAttribute('aria-live','polite');updateCount(ad,count);if(target===banner)bannerCount=count;actions.append(count,link);header.append(actions);
       target.append(header);
     }
     if (ad.media_type && mediaURL) {
@@ -47,7 +53,7 @@
   }
   async function load() {
     const next = await request();
-    if (next.version && next.version === saved.version && next.media_type === saved.media_type) { saved = next; banner.hidden = !saved.visible; return; }
+    if (next.version && next.version === saved.version && next.media_type === saved.media_type) { saved = next;updateCount(next); banner.hidden = !saved.visible; return; }
     let url = '';
     if (next.media_type) url = URL.createObjectURL(await request('/media'));
     if (savedMedia) URL.revokeObjectURL(savedMedia);
@@ -55,24 +61,27 @@
     draw(banner, saved, savedMedia); banner.hidden = !saved.visible;
   }
   if (['Admin', 'HR'].includes(localStorage.getItem('role'))) {
+    let editorReady=false;
     const button = document.createElement('button'); button.type = 'button'; button.className = 'ads-button'; button.textContent = '+ Ads';
     document.querySelector('.content-head').append(button);
     const editor = document.createElement('dialog'); editor.className = 'ads-editor'; editor.setAttribute('aria-labelledby', 'adsTitle');
     editor.innerHTML = `<header><h2 id="adsTitle">ADS</h2><button type="button" data-close aria-label="Close advertisement editor">&times;</button></header>
-      <form><label for="adTitle">Ad title</label><input id="adTitle" type="text" maxlength="160" placeholder="e.g. Sales incentive offer">
+      <div class="ads-status" role="status" aria-live="polite"></div><iframe class="ads-plan-workspace" title="Incentive plans and submissions"></iframe><details class="ads-settings"><summary>Advertisement settings</summary><form><label for="adTitle">Ad title</label><input id="adTitle" type="text" maxlength="160" placeholder="e.g. Sales incentive offer">
       <label for="adMessage">Scrolling message · right to left</label><textarea id="adMessage" maxlength="4000" placeholder="Write your offer or announcement here..."></textarea>
+      <p class="ads-auto-form-note">An ERP incentive form is created automatically when you save. Each changed offer is saved separately with its own form and history.</p>
       <label for="adMedia">Upload image or video</label><input id="adMedia" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif,video/mp4,video/webm,video/ogg,video/quicktime">
       <p>Images: JPG, PNG, GIF, WebP, AVIF. Videos: MP4, WebM, OGG, MOV. Maximum 50 MB.</p>
       <label><input id="adRemove" type="checkbox"> Remove saved media</label>
       <label><input id="adVisible" type="checkbox"> Show advertisement on home page</label>
       <div class="ads-preview"><label>Preview</label><section class="home-ad" id="adPreview"></section></div>
       <div class="ads-actions"><button type="submit" class="ads-save">Save advertisement</button><button type="button" data-toggle>Hide advertisement</button><button type="button" class="ads-clear" data-clear>Clear advertisement</button></div>
-      <div class="ads-status" role="status" aria-live="polite"></div></form>`;
+      </form></details>`;
     document.body.append(editor);
     const field = id => editor.querySelector('#' + id), status = editor.querySelector('.ads-status');
+    function openWorkspace(){editor.querySelector('.ads-plan-workspace').src=base+'/incentive-forms?view=manage&embedded=1'+(saved.incentive_plan_id?'&plan='+saved.incentive_plan_id:'');}
     function preview() {
       const file = field('adMedia').files[0];
-      draw(field('adPreview'), {title:field('adTitle').value, message:field('adMessage').value, media_type:file?.type || (!field('adRemove').checked && saved.media_type)}, draftMedia || (!field('adRemove').checked && savedMedia));
+      draw(field('adPreview'), {title:field('adTitle').value, message:field('adMessage').value, incentive_plan_id:saved.incentive_plan_id, media_type:file?.type || (!field('adRemove').checked && saved.media_type)}, draftMedia || (!field('adRemove').checked && savedMedia));
     }
     function populate() {
       if (draftMedia) URL.revokeObjectURL(draftMedia); draftMedia = '';
@@ -83,13 +92,17 @@
     async function action(work) {
       if (busy) return; busy = true; status.textContent = 'Saving…';
       editor.querySelectorAll('button').forEach(b => b.disabled = true);
-      try { await work(); await load(); populate(); status.textContent = 'Advertisement updated successfully.'; }
+      try { await work(); await load(); populate();openWorkspace(); status.textContent = 'Advertisement updated successfully.'; }
       catch (error) { status.textContent = error.message; }
       finally { busy = false; editor.querySelectorAll('button').forEach(b => b.disabled = false); }
     }
     button.onclick = async () => {
+      editorReady=false;openWorkspace();
       status.textContent = 'Loading…'; editor.showModal();
-      try { await load(); populate(); status.textContent = ''; } catch (error) { status.textContent = error.message; }
+      try {
+        await load();
+        populate();openWorkspace(); editorReady=true;status.textContent = '';
+      } catch (error) { status.textContent = error.message; }
     };
     editor.querySelector('[data-close]').onclick = () => editor.close();
     editor.onclick = event => {
@@ -108,6 +121,7 @@
     });
     editor.querySelector('form').onsubmit = event => {
       event.preventDefault();
+      if(!editorReady){status.textContent='Close and reopen ADS to load the saved advertisement before saving.';return;}
       const data = new FormData();
       data.set('title', field('adTitle').value); data.set('message', field('adMessage').value);
       data.set('visible', field('adVisible').checked); data.set('remove_media', field('adRemove').checked);
@@ -119,7 +133,13 @@
       if (confirm('Clear the saved advertisement, including its text and media?')) action(() => request('', {method:'DELETE'}));
     };
   }
+  if (['CEO','Director','AccountsManager'].includes(localStorage.getItem('role'))) {
+    const button=document.createElement('button');button.type='button';button.className='ads-button';button.textContent='Ads';document.querySelector('.content-head').append(button);
+    const dialog=document.createElement('dialog');dialog.className='ads-editor';dialog.setAttribute('aria-label','Incentive plans and submissions');
+    dialog.innerHTML='<header><h2>ADS</h2><button type="button" data-close aria-label="Close incentive submissions">&times;</button></header><iframe class="ads-plan-workspace" title="Incentive plans and submissions"></iframe>';
+    document.body.append(dialog);button.onclick=()=>{dialog.querySelector('.ads-plan-workspace').src=base+'/incentive-forms?view=manage&embedded=1'+(saved.incentive_plan_id?'&plan='+saved.incentive_plan_id:'');dialog.showModal();};dialog.querySelector('[data-close]').onclick=()=>dialog.close();
+  }
   load().catch(error => console.error('Advertisement:', error.message));
   // Refresh visibility for people who leave the home page open.
-  setInterval(() => { if (!document.hidden && !busy && !document.querySelector('.ads-editor[open]')) load().catch(() => {}); }, 60000);
+  setInterval(() => { if (!document.hidden && !busy && !document.querySelector('.ads-editor[open]')) load().catch(() => {}); }, 15000);
 })();

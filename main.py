@@ -115,6 +115,12 @@ def ensure_username_not_unique():
 
 
 def ensure_database_schema():
+    ensure_column("incentive_form_plans", "offer_media", "BYTEA" if engine.dialect.name == "postgresql" else "BLOB")
+    ensure_column("incentive_form_plans", "offer_media_type", "VARCHAR(80)")
+    ensure_column("incentive_form_entries", "edited_by", "INTEGER REFERENCES users(id)")
+    ensure_column("incentive_form_entries", "edited_at", "TIMESTAMP")
+    ensure_column("home_advertisement", "incentive_plan_id", "INTEGER REFERENCES incentive_form_plans(id)")
+    ensure_column("home_advertisement", "form_url", "VARCHAR(2048) NOT NULL DEFAULT ''")
     ensure_column("identity_cards", "dob", "DATE")
     ensure_column("users", "weekoff_day", "VARCHAR(10)")
     ensure_column("users", "weekoff_history", "TEXT")
@@ -224,6 +230,9 @@ def ensure_database_schema():
 if DATABASE_READY:
     try:
         ensure_database_schema()
+        from incentive_forms import backfill_ad_form
+        with SessionLocal() as incentive_db:
+            backfill_ad_form(incentive_db)
     except SQLAlchemyError:
         DATABASE_READY = False
         logger.exception("Database schema migration failed. Check Render DATABASE_URL and database status.")
@@ -590,6 +599,8 @@ if DATABASE_READY:
 app = FastAPI(title="IDSPL Scheme Management ERP")
 from home_ads import router as home_ads_router
 app.include_router(home_ads_router)
+from incentive_forms import router as incentive_forms_router
+app.include_router(incentive_forms_router)
 from outlet360 import router as outlet360_router
 app.include_router(outlet360_router)
 
@@ -608,13 +619,13 @@ async def brand_promotor_limited_access(request: Request, call_next):
                     "/attendance", "/attendance.html", "/home", "/home.html",
                     "/api/me", "/api/me/weekoff", "/api/me/attendance-status", "/stores", "/auth/login", "/openapi.json", "/docs",
                     "/api/home-ad", "/api/home-ad/media",
-                    "/outlet360", "/outlet360.html",
+                    "/outlet360", "/outlet360.html", "/incentive-forms", "/incentive-forms.html",
                 }
                 static_html = request.url.path.startswith("/static/") and request.url.path.endswith(".html")
                 attendance_request = request.url.path == "/api/attendance" or request.url.path.startswith("/api/attendance/")
                 own_profile_edit = (request.method == "PATCH" and request.url.path ==
                                     f"/api/identity-cards/profile/{payload.get('user_id')}")
-                if request.url.path not in allowed and not attendance_request and not own_profile_edit and not request.url.path.startswith("/static/") and not request.url.path.startswith("/api/outlet360/"):
+                if request.url.path not in allowed and not attendance_request and not own_profile_edit and not request.url.path.startswith("/static/") and not request.url.path.startswith("/api/outlet360/") and not request.url.path.startswith("/api/incentive-forms/"):
                     return JSONResponse(
                         status_code=403,
                         content={"detail": "Brand Promotor access is limited to Home and Attendance."},
@@ -2580,6 +2591,12 @@ def attendance_page():
 @app.get("/outlet360.html")
 def outlet360_page():
     return serve_html("static/outlet360.html")
+
+
+@app.get("/incentive-forms")
+@app.get("/incentive-forms.html")
+def incentive_forms_page():
+    return serve_html("static/incentive-forms.html")
 
 
 @app.get("/price-list")
