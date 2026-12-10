@@ -13,7 +13,7 @@ import calendar
 import json
 from decimal import ROUND_HALF_UP
 from typing import Literal
-from attendance_history import weekoff_on, daily_attendance_status
+from attendance_history import weekoff_on, daily_attendance_status, attendance_optional
 from attendance_categories import employee_category, AC_ROLES
 
 import auth
@@ -454,6 +454,8 @@ def attendance_summary(day: date | None = None, month: str | None = None,
                                             bool(record and record.checkin_at), (employee.id, current) in leave_days)
             if current <= datetime.now(IST).date():
                 state = manual.get((employee.id, current), 'unrecorded' if employee.role == 'EMSManual' else state)
+            if attendance_optional(employee) and state not in {'present', 'half_day'}:
+                continue
             status = {'unrecorded': 'Not entered', 'half_day': 'Half Day (P/2)', 'present': 'Present', 'absent': 'Absent', 'weekoff': 'Week Off',
                       'casual_leave': 'Casual Leave', 'leave': 'Leave', 'upcoming': 'Upcoming'}[state]
             rows.append({'user_id': employee.id, 'name': salary_names.get(employee.id, employee.full_name or employee.username),
@@ -698,7 +700,7 @@ def salary_preview(db, month):
         earnings.setdefault(uid, {})[kind] = amount
     for employee, card, store in employee_rows(db, include_excluded=False).filter(models.User.status == 'Active').order_by(models.User.full_name).all():
         joining = card.joining_date if card and card.joining_date else employee.created_date.date() if employee.created_date else start
-        counts = dict(present=0, absent=0, casual_leave=0, weekoff=0, leave=0, upcoming=0, before_joining=0)
+        counts = dict(present=0, absent=0, casual_leave=0, weekoff=0, leave=0, upcoming=0, before_joining=0, not_required=0)
         pay_counts = dict(counts)
         days = []
         missing_attendance = 0
@@ -712,16 +714,18 @@ def salary_preview(db, month):
                 missing_attendance += int(manual_day is None)
             if manual_day and joining <= day <= today:
                 state = manual_day.status
+            if attendance_optional(employee) and state not in {'present', 'half_day', 'upcoming'}:
+                state = 'not_required'
             if state == 'half_day':
                 counts['present'] += 0.5
-                counts['absent'] += 0.5
+                counts['absent'] += 0 if attendance_optional(employee) else 0.5
             else:
                 counts[state] += 1
             before_joining = day < joining
             counts['before_joining'] += int(before_joining)
             if state == 'half_day' and not before_joining:
                 pay_counts['present'] += 0.5
-                pay_counts['absent'] += 0.5
+                pay_counts['absent'] += 0 if attendance_optional(employee) else 0.5
             else:
                 pay_counts['before_joining' if before_joining else state] += 1
             days.append({'day': day.isoformat(), 'status': state,
@@ -750,7 +754,7 @@ def salary_preview(db, month):
                    category=employee.category_code if employee.role == 'EMSManual' else employee_category(employee),
                    outlet=store.name if store else 'Unassigned', department=employee.category_code or '',
                    erp_account_deleted=bool(employee.erp_deleted),
-                   manual_employee=employee.role == 'EMSManual', missing_attendance=missing_attendance,
+                   manual_employee=employee.role == 'EMSManual', attendance_optional=attendance_optional(employee), missing_attendance=missing_attendance,
                    monthly_attendance=bool(monthly_attendance), elapsed_days=elapsed_days,
                    joining_date=joining.isoformat(),
                    joining_source='Manual monthly attendance' if monthly_attendance else 'Joining date' if card and card.joining_date else 'ERP registration date',
@@ -994,6 +998,8 @@ def save_attendance_corrections(user_id: int, payload: AttendanceCorrectionInput
                                db: Session = Depends(get_db), user=Depends(manager)):
     # EMS-only overrides: never update source punches, leave records or weekly schedules.
     employee = lock_employee(db, user_id)
+    if attendance_optional(employee) and any(entry.status == 'absent' for entry in payload.days):
+        raise HTTPException(422, 'CEO and Director are not marked absent.')
     start, end = month_bounds(payload.month)
     if db.query(M.EMSPayroll).filter_by(user_id=user_id, month=payload.month).first():
         raise HTTPException(409, 'Published salary attendance cannot be changed')

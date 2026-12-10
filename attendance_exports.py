@@ -1,5 +1,5 @@
 """Attendance downloads built from saved user IDs and attendance records."""
-from attendance_history import weekoff_days_on, is_weekoff
+from attendance_history import weekoff_days_on, is_weekoff, attendance_optional
 from attendance_access import dashboard_outlet, dashboard_category, can_view_attendance
 import calendar
 from datetime import date, timedelta
@@ -163,6 +163,9 @@ def _build_monthly_workbook(db, start, end, store_id=None, weekoff_day=None, sta
     working_hours_rows = []
     users_by_id = {user.id: user for user in users}
     for user in users:
+        if attendance_optional(user) and not any(
+                uid == user.id and record.checkin_at for (uid, _), record in by_day.items()):
+            continue
         present = absent = weekoff = 0
         total_working_hours = 0
         working_days = 0
@@ -170,6 +173,9 @@ def _build_monthly_workbook(db, start, end, store_id=None, weekoff_day=None, sta
         include_user = store_id is None
         for day in days:
             record = by_day.get((user.id, day))
+            if attendance_optional(user) and not (record and record.checkin_at):
+                marks.append('-')
+                continue
             outlet_id = record.store_id if record and record.store_id is not None else user.store_id
             if store_id is not None and outlet_id != store_id:
                 marks.append('-')
@@ -211,6 +217,8 @@ def _build_monthly_workbook(db, start, end, store_id=None, weekoff_day=None, sta
             continue
         outlet_id = record.store_id if record.store_id is not None else user.store_id
         if store_id is not None and outlet_id != store_id:
+            continue
+        if attendance_optional(user) and not record.checkin_at:
             continue
         state = 'Present' if record.checkin_at else 'Absent'
         if status and state != status:
@@ -345,6 +353,8 @@ def export_rows(db, start=None, end=None, user_id=None, store_id=None, weekoff_d
                 sorted({day for uid, day in set(by_day) | leave_days if uid == user.id}))
         for day in days:
             record = by_day.get((user.id, day))
+            if attendance_optional(user) and not (record and record.checkin_at):
+                continue
             outlet_id = record.store_id if record else user.store_id
             if store_id is not None and outlet_id != store_id:
                 continue

@@ -67,6 +67,45 @@ class ManagerAttendanceTests(unittest.TestCase):
         self.db.close()
         self.engine.dispose()
 
+    def test_unmarked_executives_are_excluded_and_marked_executives_are_present(self):
+        self.actor = self.users[4]
+        for role in ('CEO', 'Director'):
+            person = self.users[0]
+            person.role = role
+            self.db.commit()
+            response = self.client.get('/summary?from_date=2026-09-23&to_date=2026-09-24').json()
+            self.assertNotIn(person.id, {row['user_id'] for row in response['rows']})
+            punch = models.AttendanceRecord(user_id=person.id, store_id=self.stores[0].id,
+                attendance_date=date(2026, 9, 23), checkin_at=datetime(2026, 9, 23, 9))
+            self.db.add(punch)
+            self.db.commit()
+            response = self.client.get('/summary?from_date=2026-09-23&to_date=2026-09-24').json()
+            row = next(row for row in response['rows'] if row['user_id'] == person.id)
+            self.assertEqual(row['present_days'], 1)
+            self.assertEqual(row['absent_days'], 0)
+            self.db.delete(punch)
+            self.db.commit()
+
+    def test_exports_never_invent_executive_absences(self):
+        from attendance_exports import export_rows, _build_monthly_workbook
+        person = self.users[0]
+        person.role = 'Director'
+        self.db.commit()
+        start, end = date(2026, 9, 23), date(2026, 9, 24)
+        self.assertEqual(export_rows(self.db, start=start, end=end, user_id=person.id), [])
+        self.db.add(models.AttendanceRecord(user_id=person.id, store_id=self.stores[0].id,
+            attendance_date=start, checkin_at=datetime(2026, 9, 23, 9)))
+        self.db.commit()
+        rows = export_rows(self.db, start=start, end=end, user_id=person.id)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][3], 'Present')
+        self.assertEqual(export_rows(self.db, start=start, end=end, user_id=person.id, status='Absent'), [])
+        exported = _build_monthly_workbook(self.db, start, end)
+        workbook = load_workbook(BytesIO(exported.body))
+        row = next(row for row in workbook['Working Hrs'].values if row[0] == 'IDS-TEST-26001')
+        self.assertEqual(row[2], 1)
+        self.assertEqual(row[4], 0)
+
     def test_dashboard_defaults_to_own_outlet_and_rejects_override(self):
         response = self.client.get('/summary?from_date=2026-09-23&to_date=2026-09-23')
         self.assertEqual(response.status_code, 200, response.text)
@@ -238,7 +277,7 @@ class ManagerAttendanceTests(unittest.TestCase):
                 self.db.commit()
                 response = self.client.get('/summary')
                 self.assertEqual(response.status_code, 200, response.text)
-                self.assertEqual({row['user_id'] for row in response.json()['rows']}, {user.id for user in self.users})
+                self.assertEqual({row['user_id'] for row in response.json()['rows']}, {user.id for user in self.users if user.role not in {'CEO', 'Director'}})
                 response = self.client.get('/summary?store_id='+str(self.stores[1].id))
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual({row['user_id'] for row in response.json()['rows']}, {self.users[2].id})

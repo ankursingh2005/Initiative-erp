@@ -44,3 +44,10 @@ test('dashboard labels prefer saved profile names and show smaller designations 
   for(const category of ['', 'ids_emp'])assert.equal(context.adminEmployeeLabel(user,category),'MAHESH PRATAP SINGH<small class="admin-employee-designation"> / Employee</small>');
   assert.equal(context.adminEmployeeLabel({...user,role:'BrandPartner',promoter_brand:'Samsung'},'brand_pro'),'MAHESH PRATAP SINGH<small class="admin-employee-designation"> / Samsung</small>');
 });
+
+test('optional attendance calendar never marks unpunched CEO or Director days absent',()=>{
+ const context={};vm.createContext(context);const start=html.indexOf('function monthlyAttendanceCalendar(');
+ vm.runInContext(html.slice(start,html.indexOf('async function openAdminRecord(',start)),context);
+ const calendar=context.monthlyAttendanceCalendar({attendance_optional:true,weekoff_day:'Monday',history:[{attendance_date:'2026-09-22',checkin_at:'09:00'}]},'2026-09','2026-09-30');
+ assert.match(calendar,/data-date="2026-09-22" data-status="Present"/);assert.match(calendar,/data-date="2026-09-23" data-status="Not required"/);assert.doesNotMatch(calendar,/data-status="Absent"/);
+});

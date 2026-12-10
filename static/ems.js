@@ -419,7 +419,7 @@ function salaryAttendance(employee,profile,fallback){
   pending ||= Boolean(draft);
   const status=effectiveAttendanceStatus(employee,day);
   if(status==='weekoff')weekoff++;
-  if(status==='half_day'&&day.day>=employee.joining_date)unpaid+=0.5;
+  if(status==='half_day'&&!employee.attendance_optional&&day.day>=employee.joining_date)unpaid+=0.5;
   if(day.day<employee.joining_date||status==='before_joining'||status==='absent'||status==='unrecorded'||status==='leave')unpaid++;
  }
  return {unpaid,weekoff,pending};
@@ -570,7 +570,7 @@ function attendanceSheetCounts(employee){
  if(employee.manual_employee&&employee.monthly_attendance)return Object.fromEntries(['present','absent','casual_leave','weekoff','leave'].map(k=>[k,employee.counts[k]||0]));
 
  const counts={present:0,absent:0,casual_leave:0,weekoff:0,leave:0};
- for(const day of employee.days){const status=effectiveAttendanceStatus(employee,day);if(status==='half_day'){counts.present+=0.5;counts.absent+=0.5;}else if(status in counts)counts[status]++;}
+ for(const day of employee.days){const status=effectiveAttendanceStatus(employee,day);if(status==='half_day'){counts.present+=0.5;counts.absent+=employee.attendance_optional?0:0.5;}else if(status in counts)counts[status]++;}
  return counts;
 }
 function renderAttendanceRecord(){
@@ -590,6 +590,7 @@ function attendanceSheetMessage(text){$('attendanceSheetStatus').textContent=tex
 function stageAttendanceCell(input){
  if(attendanceSaving)attendanceSaveAgain=true;
  const value=input.value.trim().toUpperCase(),status=attendanceStatus(value),employee=state.rows.find(r=>r.user_id===Number(input.dataset.sheetUser)),day=employee.days.find(d=>d.day===input.dataset.sheetDay);
+ if(employee.attendance_optional&&status==='absent'){input.value=attendanceCodes[day.status]||'';attendanceSheetMessage('CEO and Director are not marked absent.');return;}
  input.value=value;input.setCustomValidity(status?'':'Use P, P/2, A, CL, WO or L');input.classList.toggle('sheet-invalid',!status);
  attendanceDrafts.set(attendanceKey(employee.user_id,day.day),{month:state.month,user_id:employee.user_id,day:day.day,value,status,note:day.note||''});input.classList.add('sheet-dirty');
  for(const name of ['present','absent','casual_leave','weekoff','leave'])input.classList.toggle(name,status===name);

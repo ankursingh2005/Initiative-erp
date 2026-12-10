@@ -415,3 +415,67 @@ body:has(#cameraArea:not([hidden])){overflow:hidden}
 #closePhotoViewer:hover{background:#ffffff30}
 #photoViewerImage{display:block;flex:1;min-height:0;width:100%;object-fit:contain;padding:10px 10px max(10px,env(safe-area-inset-bottom))}
 body:has(#photoViewer[open]){overflow:hidden}
+
+.outlet-control-strip{grid-template-columns:minmax(300px,1fr) minmax(340px,1fr)}@media(min-width:651px) and (max-width:1150px){.outlet-control-strip #responsibilityPanel{grid-column:auto}}@media(max-width:650px){.outlet-control-strip{grid-template-columns:minmax(0,1fr)}}
+
+/* Final mobile layout for the simplified outlet toolbar. */
+@media(max-width:760px),(pointer:coarse) and (max-width:1200px){
+ .outlet-control-strip{display:flex;flex-direction:column;align-items:stretch;gap:14px;min-width:0}
+ .outlet-control-strip>.filters,.outlet-control-strip>#responsibilityPanel{width:100%;min-width:0;max-width:100%}
+ .outlet-control-strip .filters{grid-template-columns:minmax(0,1fr) auto;align-items:end}
+ .outlet-control-strip .filters>label:first-child{grid-column:1/-1}
+ .outlet-control-strip .filters>label{min-width:0;width:100%}
+ .outlet-control-strip .filters input,.outlet-control-strip .filters select{box-sizing:border-box;width:100%;max-width:100%;min-width:0;min-height:46px;font-size:16px}
+ .outlet-control-strip .responsibility-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .outlet-control-strip .responsibility-row>div{min-width:0;width:100%}
+ .outlet-control-strip .employee-dropdown{margin-top:4px}
+ .outlet-control-strip .employee-dropdown summary{margin-top:0;min-height:46px;max-width:100%}
+ .outlet-control-strip .responsibility-row>button{grid-column:1/-1;justify-self:end;min-width:90px;min-height:44px}
+ .outlet-control-strip .employee-dropdown .assignment-list{left:0;right:0;min-width:0;max-width:100%;max-height:40dvh;overflow-y:auto}
+ .outlet-control-strip .assignment-list label{overflow-wrap:anywhere;min-height:46px}
+ .accounts-manager .manager-capture-buttons{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #leadership .section-title{flex-wrap:wrap;align-items:center}
+ #leadership .section-title h2{font-size:21px;line-height:1.35}
+ .outlet-card .chips>span{align-content:center;gap:3px;padding:6px;font-size:11px;min-height:44px}
+ .outlet-card .chips .check-time{white-space:nowrap}
+}
+@media(max-width:360px){
+ .outlet-control-strip .responsibility-row{grid-template-columns:minmax(0,1fr)}
+ .outlet-control-strip .responsibility-row>button{width:100%;justify-self:stretch}
+ .tabs button{font-size:12px;padding-inline:9px}
+ .history-half .record{grid-template-columns:72px minmax(0,1fr);gap:6px}
+ .history-half .record .photos a{max-width:72px}.history-half .record .photos img{width:64px;height:86px}
+}
+
+/* Restored attendance summary between filters and team assignments. */
+.outlet-control-strip{grid-template-columns:minmax(300px,1fr) minmax(330px,1fr) minmax(340px,1fr)}
+@media(min-width:761px) and (max-width:1150px){.outlet-control-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.outlet-control-strip #responsibilityPanel{grid-column:1/-1}}
+@media(max-width:760px),(pointer:coarse) and (max-width:1200px){.outlet-control-strip{display:flex;flex-direction:column}.outlet-control-strip #metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;width:100%;margin:0}.outlet-control-strip #metrics .metric{min-width:0;padding:10px 6px}.outlet-control-strip #metrics .metric span{font-size:12px;line-height:1.4}}
+
+#overviewStatus:empty{display:none}
+
+.overview-date-controls{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.overview-date-controls label{font-size:12px;color:#4d6280}
+.overview-date-controls input{min-height:44px;width:170px;margin-top:4px;padding:8px 10px;font-size:14px}
+.overview-date-controls button{min-height:44px}
+@media(max-width:760px),(pointer:coarse) and (max-width:1200px){.overview-date-controls{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}.overview-date-controls input{width:100%;min-width:0;font-size:16px;min-height:46px}.overview-date-controls label{min-width:0;font-size:13px}.overview-date-controls button{font-size:13px;min-height:46px;padding:10px}}
+
+.manager-capture-buttons .capture-date{flex:0 0 160px;min-width:0;font-size:11px;color:#36557c;margin:0}
+.capture-date input{width:100%;min-height:40px;margin-top:4px;padding:7px 9px;font-size:14px;border-radius:8px}
+@media(max-width:760px),(pointer:coarse) and (max-width:1200px){.manager-capture-buttons .capture-date{grid-column:1/-1;width:100%;font-size:13px}.capture-date input{min-height:46px;font-size:16px}}
+
+/* Align the calendar and capture controls on one baseline. */
+.manager-photo-actions{align-items:center}
+.manager-capture-buttons{display:flex;align-items:center;flex-wrap:nowrap;gap:10px;min-width:0}
+.manager-capture-buttons .capture-date{display:block;flex:0 1 170px;margin:0;min-width:125px}
+.manager-capture-buttons .capture-date input{display:block;margin:0;height:44px;min-height:44px;width:100%;padding:8px 10px;font-size:14px}
+.manager-capture-buttons>button{flex:0 1 auto;width:auto;min-width:88px;height:44px;min-height:44px;padding:8px 14px;font-size:14px;line-height:1.3;align-self:center}
+.manager-capture-buttons #viewSubmittedReports{height:44px;min-height:44px;min-width:58px;padding:8px 12px;margin:0}
+@media(max-width:760px),(pointer:coarse) and (max-width:1200px){
+ .manager-photo-actions{align-items:stretch}
+ .manager-capture-buttons{display:flex;flex-wrap:nowrap;overflow-x:auto;padding:2px 0 6px;gap:8px;scrollbar-width:thin}
+ .manager-capture-buttons .capture-date{flex:0 0 145px;width:145px;min-width:145px}
+ .manager-capture-buttons .capture-date input{min-height:46px;height:46px;font-size:16px}
+ .manager-capture-buttons>button{flex:0 0 auto;min-width:80px;min-height:46px;height:46px;padding:8px 10px;font-size:14px;white-space:nowrap}
+ .manager-capture-buttons #viewSubmittedReports{min-height:46px;height:46px;flex:0 0 auto}
+}

@@ -15,7 +15,7 @@ import auth
 import models
 import ems_models
 from database import get_db
-from attendance_history import is_weekoff
+from attendance_history import is_weekoff, attendance_optional
 
 router = APIRouter(prefix="/api/outlet360", tags=["Outlet360"])
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -163,6 +163,17 @@ def dashboard(store_id: int, day: date, db: Session = Depends(get_db), user=Depe
     check_store(db, user, store_id)
     employees = db.query(models.User).filter(models.User.store_id == store_id,
         models.User.status == "Active", models.User.erp_deleted == False).all()
+    # Executives join the outlet's daily staff only when they punch in there.
+    marked_executives = db.query(models.User).join(models.AttendanceRecord,
+        models.AttendanceRecord.user_id == models.User.id).filter(
+        models.User.role.in_(['CEO', 'Director']), models.User.status == 'Active',
+        models.User.erp_deleted == False, models.AttendanceRecord.store_id == store_id,
+        models.AttendanceRecord.attendance_date == day,
+        models.AttendanceRecord.checkin_at.isnot(None)).all()
+    executive_ids = {e.id for e in marked_executives}
+    employees = [e for e in employees if not attendance_optional(e) or e.id in executive_ids]
+    existing_ids = {e.id for e in employees}
+    employees.extend(e for e in marked_executives if e.id not in existing_ids)
     ids = [e.id for e in employees]
     present = {r.user_id for r in db.query(models.AttendanceRecord).filter(
         models.AttendanceRecord.user_id.in_(ids), models.AttendanceRecord.attendance_date == day,
@@ -171,6 +182,16 @@ def dashboard(store_id: int, day: date, db: Session = Depends(get_db), user=Depe
         models.AttendanceLeave.user_id.in_(ids), models.AttendanceLeave.leave_date == day).all()} - present
     manual = {r.user_id: r.status for r in db.query(ems_models.EMSManualAttendance).filter(
         ems_models.EMSManualAttendance.user_id.in_(ids), ems_models.EMSManualAttendance.day == day).all()}
+    employees = [e for e in employees if not attendance_optional(e) or e.id in present
+                 or manual.get(e.id) in {'present', 'half_day'}]
+    ids = [e.id for e in employees]
+    present.intersection_update(ids)
+    leave.intersection_update(ids)
+    manual = {uid: status for uid, status in manual.items() if uid in ids}
+    optional_ids = {e.id for e in employees if attendance_optional(e)}
+    manual = {uid: status for uid, status in manual.items()
+              if uid not in optional_ids or status in {'present', 'half_day'}}
+    optional_half_days = sum(uid in optional_ids and status == 'half_day' for uid, status in manual.items())
     for uid, status in manual.items():
         present.discard(uid)
         leave.discard(uid)
@@ -195,7 +216,7 @@ def dashboard(store_id: int, day: date, db: Session = Depends(get_db), user=Depe
                              for kind in ['Opening', 'Closing']},
         "my_responsibilities": [a.kind for a in assignments if a.user_id == user.id],
         "attendance": {"total": len(ids), "present": len(present) + half_days * 0.5, "weekly_off": weekly_off,
-                "leave": len(leave), "not_checked_in": len(ids) - len(present) - half_days * 0.5 - weekly_off - len(leave)},
+                "leave": len(leave), "not_checked_in": len(ids) - len(present) - half_days * 0.5 - optional_half_days * 0.5 - weekly_off - len(leave)},
         "reports": [{"id": r.id, "kind": r.kind, "submitted_at": r.submitted_at.isoformat(),
             "submitted_by": names.get(r.user_id, "Employee"), "details": json.loads(r.details),
             "can_edit": can_edit_report(db, user, r),

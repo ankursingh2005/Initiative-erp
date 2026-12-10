@@ -163,6 +163,25 @@ class Outlet360Tests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/outlet360/dashboard', params={
             'store_id': 2, 'day': '2026-12-01'}).status_code, 403)
 
+    def test_unmarked_executives_do_not_inflate_outlet_absence(self):
+        from datetime import datetime
+        self.user.role = 'Admin'
+        self.other.store_id = 1
+        self.other.role = 'CEO'
+        self.db.commit()
+        day = outlet360.now().date()
+        path = f'/api/outlet360/dashboard?store_id=1&day={day.isoformat()}'
+        data = self.client.get(path).json()['attendance']
+        self.assertEqual(data['total'], 1)
+        self.assertEqual(data['not_checked_in'], 1)
+        self.db.add(models.AttendanceRecord(user_id=2, store_id=1, attendance_date=day,
+            checkin_at=datetime.combine(day, datetime.min.time())))
+        self.db.commit()
+        data = self.client.get(path).json()['attendance']
+        self.assertEqual(data['total'], 2)
+        self.assertEqual(data['present'], 1)
+        self.assertEqual(data['not_checked_in'], 1)
+
     def test_daily_photo_sequence(self):
         payload = self.report()
         for kind in ['Display', 'Closing']:

@@ -2,10 +2,19 @@
 import unittest
 from datetime import date
 from types import SimpleNamespace
-from attendance_history import change_weekoff, weekoff_on, is_weekoff
+from attendance_history import change_weekoff, weekoff_on, is_weekoff, daily_attendance_status
 
 
 class AttendanceScheduleHistoryTests(unittest.TestCase):
+    def test_ceo_director_attendance_is_optional_but_punches_stay_present(self):
+        day = date(2026, 12, 10)
+        for role in ('CEO', 'Director'):
+            user = SimpleNamespace(role=role, weekoff_day=None, weekoff_history=None)
+            self.assertEqual(daily_attendance_status(user, day, day), 'not_required')
+            self.assertEqual(daily_attendance_status(user, day, day, present=True), 'present')
+        user = SimpleNamespace(role='Employee', weekoff_day=None, weekoff_history=None)
+        self.assertEqual(daily_attendance_status(user, day, day), 'absent')
+
     def test_changes_and_clearing_preserve_prior_days(self):
         user = SimpleNamespace(weekoff_day='Monday', weekoff_history=None)
         change_weekoff(user, 'Wednesday', date(2026, 9, 23))

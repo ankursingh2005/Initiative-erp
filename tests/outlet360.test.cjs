@@ -2,12 +2,12 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const source=fs.readFileSync('static/outlet360.js','utf8');
-function setup({stores=[{id:1,name:'Outlet A'}],fail=false,leadership=false,role='HR',reports=[],dailyReports=[],responsibilities={Opening:[],Closing:[]}}={}){
+function setup({stores=[{id:1,name:'Outlet A'}],fail=false,leadership=false,role='HR',manage=true,duties=[],reports=[],dailyReports=[],responsibilities={Opening:[],Closing:[]}}={}){
  const nodes=new Map(),calls=[],documentListeners={};
  const element=id=>{if(!nodes.has(id))nodes.set(id,{id,value:'',innerHTML:'',textContent:'',disabled:false,hidden:false,dataset:{},classList:{toggle(){}},replaceChildren(){this.innerHTML='';},append(){},setAttribute(){},listeners:{},addEventListener(type,handler){this.listeners[type]=handler;},querySelector(){return {disabled:false}},reset(){}});return nodes.get(id)};
  element('outlet').value=stores.length?'1':'';
- const response={attendance:{total:5,present:2,weekly_off:1,leave:1,not_checked_in:1},reports:dailyReports,complaints:[],responsibilities};
- const context={document:{body:{classList:{toggle(){}}},getElementById:element,querySelectorAll:()=>[],addEventListener(type,handler){documentListeners[type]=handler;},createElement:()=>({append(){}})},localStorage:{getItem:()=> 'session'},location:{replace(){}},appUrl:p=>p,Intl,Date,URL:{revokeObjectURL(){}},window:{addEventListener(){}},navigator:{},FormData:class{constructor(){this.values={kind:'Opening',event_time:'10:00',cleanliness:'Good',notes:'Daily check',led_working:true};}get(k){return this.values[k]??''}has(k){return !!this.values[k]}},fetch:async(path,options)=>{calls.push({path,options});if(fail)return {ok:false,json:async()=>({detail:'Access denied'})};return {ok:true,json:async()=>path.endsWith('/bootstrap')?{stores,can_manage:true,is_leadership:leadership,role,today:'2026-12-01'}:path.includes('/overview?')?{day:'2026-12-01',outlets:[{id:1,name:'Outlet A',managers:[{name:'Manager One',role:'Supervisor'}],...response,reports}]}:path.endsWith('/reports')?{id:9,day:'2026-12-01'}:response}}};
+ const response={attendance:{total:5,present:2,weekly_off:1,leave:1,not_checked_in:1},reports:dailyReports,complaints:[],responsibilities,my_responsibilities:duties};
+ const context={document:{body:{classList:{toggle(){}}},getElementById:element,querySelectorAll:()=>[],addEventListener(type,handler){documentListeners[type]=handler;},createElement:()=>({append(){}})},localStorage:{getItem:()=> 'session'},location:{replace(){}},appUrl:p=>p,Intl,Date,URL:{revokeObjectURL(){}},window:{addEventListener(){}},navigator:{},FormData:class{constructor(){this.values={kind:'Opening',event_time:'10:00',cleanliness:'Good',notes:'Daily check',led_working:true};}get(k){return this.values[k]??''}has(k){return !!this.values[k]}},fetch:async(path,options)=>{calls.push({path,options});if(fail)return {ok:false,json:async()=>({detail:'Access denied'})};return {ok:true,json:async()=>path.endsWith('/bootstrap')?{stores,can_manage:manage,is_leadership:leadership,role,today:'2026-12-01'}:path.includes('/overview?')?{day:'2026-12-01',outlets:[{id:1,name:'Outlet A',managers:[{name:'Manager One',role:'Supervisor'}],...response,reports}]}:path.endsWith('/reports')?{id:9,day:'2026-12-01'}:response}}};
  vm.runInNewContext(source,context);
  return {nodes,element,calls,context,documentListeners};
 }
@@ -283,4 +283,30 @@ test('report photos open in a dialog and close using cross or Escape',async()=>{
  assert.equal(prevented,true);assert.equal(viewer.open,true);assert.equal(s.element('photoViewerImage').src,'blob:test-photo');assert.equal(s.element('photoViewerTitle').textContent,'Opening photo');
  s.element('closePhotoViewer').onclick();assert.equal(viewer.open,false);
  thumbnail.onclick({preventDefault(){}});viewer.listeners.cancel({preventDefault(){}});assert.equal(viewer.open,false);
+});
+
+test('all outlets calendar syncs report date and reloads overview for the chosen date',async()=>{
+ const s=setup({leadership:true});await tick();assert.equal(s.element('overviewDay').value,'2026-12-01');
+ s.element('overviewDay').value='2026-11-20';s.element('overviewDay').onchange();await tick();
+ assert.equal(s.element('day').value,'2026-11-20');assert.equal(s.element('reportFields').disabled,true);
+ assert.ok(s.calls.some(c=>c.path==='/api/outlet360/overview?day=2026-11-20'));
+ assert.ok(s.calls.some(c=>c.path.includes('/dashboard?store_id=1&day=2026-11-20')));
+ s.element('day').value='2026-11-21';s.element('day').onchange();await tick();assert.equal(s.element('overviewDay').value,'2026-11-21');
+});
+
+test('assigned team can access their photo action and history without manager role',async()=>{
+ for(const kind of ['Opening','Closing']){
+ const s=setup({manage:false,role:'SalesExecutive',duties:[kind],responsibilities:{Opening:[7],Closing:[7]},dailyReports:kind==='Closing'?[dailyReport('Opening'),dailyReport('Display',2)]:[]});await tick();
+ const choices=['Opening','Closing','Display','Cleanliness'].map(value=>({value,checked:value==='Opening',disabled:false}));
+ s.context.document.querySelectorAll=selector=>selector.includes('input[name="kind"]')?choices:[];s.element('refresh').onclick();await tick();
+ assert.equal(s.element('managerPhotoActions').hidden,false);assert.equal(s.element('manager'+kind+'Photo').hidden,false);assert.equal(s.element('manager'+kind+'Photo').disabled,false);assert.equal(s.element('responsibilityForm').hidden,true);
+ let opened=false;s.context.navigator.mediaDevices={getUserMedia:async()=>{opened=true;return {getTracks:()=>[{stop(){}}]};}};s.element('camera').play=async()=>{};
+ await s.element('manager'+kind+'Photo').onclick();assert.equal(opened,true);assert.equal(s.element('dutySelect').value,kind);
+ }
+});
+test('team assigned both duties advances to Closing when earlier checks are complete',async()=>{
+ const s=setup({manage:false,duties:['Opening','Closing'],responsibilities:{Opening:[7],Closing:[7]},dailyReports:[dailyReport('Opening'),dailyReport('Display',2)]});await tick();
+ const choices=['Opening','Closing','Display','Cleanliness'].map(value=>({value,checked:value==='Opening',disabled:false}));
+ s.context.document.querySelectorAll=selector=>selector.includes('input[name="kind"]')?choices:[];s.element('refresh').onclick();await tick();
+ assert.equal(choices.find(c=>c.value==='Closing').checked,true);assert.equal(choices.find(c=>c.value==='Closing').disabled,false);
 });

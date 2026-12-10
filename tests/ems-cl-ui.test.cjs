@@ -16,3 +16,8 @@ vm.runInContext("attendanceDrafts.set(attendanceKey(1,'2026-09-02'),{status:'cas
 assert.equal(vm.runInContext('attendanceSheetCounts(state.rows[0]).casual_leave',context),2);
 assert.equal(vm.runInContext('attendanceSheetCounts(state.rows[0]).absent',context),0);
 console.log('CL parsing, display order and draft totals passed.');
+
+// Executive half days never create an automatic half-day absence.
+vm.runInContext("globalThis.executiveCounts=attendanceSheetCounts({user_id:99,attendance_optional:true,days:[{day:'2026-09-01',status:'not_required'},{day:'2026-09-02',status:'present'},{day:'2026-09-03',status:'half_day'}]})",context);
+assert.equal(context.executiveCounts.absent,0);
+assert.equal(context.executiveCounts.present,1.5);

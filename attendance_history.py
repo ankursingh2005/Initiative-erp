@@ -41,12 +41,21 @@ def change_weekoff(user, day, effective_date=None):
     user.weekoff_day = (day[0] if day else None) if isinstance(day, list) else day
 
 
+ATTENDANCE_OPTIONAL_ROLES = frozenset({'CEO', 'Director'})
+
+
+def attendance_optional(user):
+    return getattr(user, 'role', None) in ATTENDANCE_OPTIONAL_ROLES
+
+
 def daily_attendance_status(user, day, today, present=False, leave=False):
     """Shared daily status priority for live attendance and salary summaries."""
     if day > today:
         return 'upcoming'
     if present:
         return 'present'
+    if attendance_optional(user):
+        return 'not_required'
     if leave:
         return 'leave'
     return 'weekoff' if is_weekoff(user, day) else 'absent'

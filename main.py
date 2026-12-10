@@ -1,5 +1,5 @@
 from attendance_access import dashboard_outlet, dashboard_category, can_view_attendance, is_ac_project_manager, service_dashboard_category
-from attendance_history import change_weekoff, weekoff_days_on, weekoff_history, is_weekoff
+from attendance_history import change_weekoff, weekoff_days_on, weekoff_history, is_weekoff, attendance_optional
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form, Query, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse, Response, RedirectResponse
@@ -3616,6 +3616,7 @@ def attendance_user_history(
             "assigned_outlet": outlet.name if outlet else None,
             "weekoff_day": user.weekoff_day,
             "weekoff_history": weekoff_history(user),
+            "attendance_optional": attendance_optional(user),
             "attendance_start_date": card.joining_date if card and card.joining_date else user.created_date.date() if user.created_date else None,
             "leave_dates": [leave.leave_date for leave in db.query(models.AttendanceLeave).filter(
                 models.AttendanceLeave.user_id == user.id).all()],
@@ -3667,6 +3668,8 @@ def admin_update_attendance_date_status(
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
+    if attendance_optional(user):
+        raise HTTPException(status_code=400, detail="CEO and Director are not marked absent.")
     if payload.status != "Absent":
         raise HTTPException(status_code=400, detail="Only Absent can be set manually")
     deleted_records = clear_attendance_for_date(db, user_id, attendance_date)
@@ -3886,6 +3889,8 @@ def attendance_admin_summary(
         )
         user_records = sorted(records_by_user.get(user.id, []), key=lambda r: r.attendance_date)
         present_dates = {r.attendance_date for r in user_records if r.checkin_at}
+        if attendance_optional(user) and not present_dates:
+            continue
         leave_dates = leaves_by_user.get(user.id, set()) - present_dates
         weekoff_dates = {
             start_date + timedelta(days=offset) for offset in range(days_in_range)
@@ -3894,7 +3899,11 @@ def attendance_admin_summary(
         present_days = len(present_dates)
         leave_days = len(leave_dates)
         weekoff_days = len(weekoff_dates)
-        absent_days = days_in_range - present_days - leave_days - weekoff_days
+        if attendance_optional(user):
+            leave_dates = set()
+            weekoff_dates = set()
+            leave_days = weekoff_days = 0
+        absent_days = 0 if attendance_optional(user) else days_in_range - present_days - leave_days - weekoff_days
         present_total += present_days
         absent_total += absent_days
         leave_total += leave_days
@@ -3993,7 +4002,7 @@ def attendance_admin_summary(
 
     return {
         "from_date": start_date, "to_date": end_date, "single_day": single_day, "days_in_range": days_in_range,
-        "total": len(users) * days_in_range if not single_day else len(users),
+        "total": sum(row["present_days"] if row["role"] in {"CEO", "Director"} else days_in_range for row in rows),
         "present": present_total if not single_day else sum(row["status"] == "Present" for row in rows),
         "absent": absent_total if not single_day else sum(row["status"] == "Absent" for row in rows),
         "weekoff": weekoff_total,
