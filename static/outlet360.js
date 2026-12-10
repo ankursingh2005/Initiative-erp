@@ -37,8 +37,19 @@ function stopCamera(){cameraVersion++;releaseCameraStream();$('cameraArea').hidd
 function showTab(name){$('viewSubmittedReports').textContent=name==='history'?'Hide':'View';$('viewSubmittedReports').setAttribute('aria-expanded',String(name==='history'));document.querySelectorAll('.tab-panel').forEach(p=>p.hidden=p.id!==name);document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===name)));if(name!=='daily')stopCamera();}
 function photoLimit(){return ['Opening','Closing'].includes($('dutySelect').value||'Opening')?1:4;}
 function renderPreviews(){$('addDisplayPhoto').hidden=$('dutySelect').value!=='Display'||photos.length===0||photos.length>=4;const container=$('previews');container.replaceChildren();photos.forEach((src,index)=>{const wrapper=document.createElement('div');wrapper.className='photo';const img=document.createElement('img');img.src=src;img.alt='Captured outlet photo '+(index+1);const remove=document.createElement('button');remove.type='button';remove.textContent='Remove photo';remove.onclick=()=>{photos.splice(index,1);renderPreviews();};wrapper.append(img,remove);container.append(wrapper);});}
-function releasePhotos(){photoUrls.forEach(URL.revokeObjectURL);photoUrls=[];}
-async function renderPhotos(reports,version){for(const report of reports){for(const id of report.photos){try{const response=await fetch('/api/outlet360/photos/'+id,{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw new Error('Photo unavailable');const blob=await response.blob();if(version!==loadVersion)return;const url=URL.createObjectURL(blob);photoUrls.push(url);const img=document.createElement('img');img.src=url;img.alt=report.kind+' photo';const link=document.createElement('a');link.href=url;link.target='_blank';link.rel='noopener';link.append(img);document.querySelector('[data-photos="'+report.id+'"]')?.append(link);}catch{if(version===loadVersion){const note=document.createElement('span');note.textContent='Photo could not be loaded. Refresh to retry.';document.querySelector('[data-photos="'+report.id+'"]')?.append(note);}}}}}
+function openPhotoViewer(url,title){
+ $('photoViewerImage').src=url;$('photoViewerImage').alt=title;$('photoViewerTitle').textContent=title;
+ $('photoViewer').showModal();$('closePhotoViewer').focus();
+}
+function closePhotoViewer(){
+ if($('photoViewer').open)$('photoViewer').close();
+ $('photoViewerImage').removeAttribute?.('src');
+}
+$('closePhotoViewer').onclick=closePhotoViewer;
+$('photoViewer').addEventListener('click',event=>{if(event.target===$('photoViewer'))closePhotoViewer();});
+$('photoViewer').addEventListener('cancel',event=>{event.preventDefault();closePhotoViewer();});
+function releasePhotos(){closePhotoViewer();photoUrls.forEach(URL.revokeObjectURL);photoUrls=[];}
+async function renderPhotos(reports,version){for(const report of reports){for(const id of report.photos){try{const response=await fetch('/api/outlet360/photos/'+id,{headers:{Authorization:'Bearer '+token}});if(!response.ok)throw new Error('Photo unavailable');const blob=await response.blob();if(version!==loadVersion)return;const url=URL.createObjectURL(blob);photoUrls.push(url);const img=document.createElement('img');img.src=url;img.alt=report.kind+' photo';const link=document.createElement('a');link.href=url;link.setAttribute('aria-label','View '+report.kind+' photo');link.onclick=event=>{event.preventDefault();openPhotoViewer(url,report.kind+' photo');};link.append(img);document.querySelector('[data-photos="'+report.id+'"]')?.append(link);}catch{if(version===loadVersion){const note=document.createElement('span');note.textContent='Photo could not be loaded. Refresh to retry.';document.querySelector('[data-photos="'+report.id+'"]')?.append(note);}}}}}
 function validReviewCounts(body){
  const valid=Number.isInteger(body.successful_reviews)&&Number.isInteger(body.total_customer_visits)&&body.successful_reviews>=0&&body.total_customer_visits>=body.successful_reviews;
  if(!valid)message('Enter whole numbers of zero or more. Successful reviews cannot exceed total customer visits.',true);
@@ -198,7 +209,7 @@ function renderResponsibilities(data){
  $('myResponsibilities').hidden=canManage;
  $('myResponsibilities').textContent=canManage?'':(data.my_responsibilities||[]).length?'Your responsibilities: '+data.my_responsibilities.join(' and ')+'. Open Daily updates, choose your check and capture photos.':'You have no opening or closing responsibility assigned.';
  for(const [kind,id] of [['Opening','openingTeam'],['Closing','closingTeam']]){
-  $(kind.toLowerCase()+'Selection').textContent=employees.filter(e=>teams[kind].includes(e.id)).map(e=>e.name).join(', ')||'Optional ? select employees';
+  $(kind.toLowerCase()+'Selection').textContent=employees.filter(e=>teams[kind].includes(e.id)).map(e=>e.name).join(', ')||'Select';
   $(id).innerHTML=employees.map(e=>'<label><input type="checkbox" name="'+kind.toLowerCase()+'" value="'+e.id+'"'+(teams[kind].includes(e.id)?' checked':'')+'><span>'+esc(e.name)+'</span></label>').join('')||'<p>No active employees in this outlet.</p>';
  }
  $('assignedTeams').replaceChildren();

@@ -270,3 +270,17 @@ test('Accounts Manager has only Opening cleanliness and Closing with no Display 
  s.element('dutySelect').value='Opening';s.element('dutySelect').onchange();assert.equal(s.element('accountOpeningChecks').hidden,false);assert.equal(s.element('generalChecks').hidden,true);assert.equal(s.element('cleanlinessField').hidden,true);
  s.element('dutySelect').value='Closing';s.element('dutySelect').onchange();assert.equal(s.element('closingChecks').hidden,false);assert.equal(s.element('accountOpeningChecks').hidden,true);
 });
+
+test('report photos open in a dialog and close using cross or Escape',async()=>{
+ const s=setup();await tick();const fetch=s.context.fetch;let thumbnail;
+ s.context.URL.createObjectURL=()=> 'blob:test-photo';
+ s.context.document.createElement=()=>({setAttribute(){},append(){}});
+ s.context.document.querySelector=selector=>selector.startsWith('[data-photos=')?{append(link){thumbnail=link;}}:null;
+ const report={...dailyReport('Opening'),photos:[9]};
+ s.context.fetch=async(path,options)=>path.includes('/dashboard?')?{ok:true,json:async()=>({attendance:{total:0,present:0,not_checked_in:0,weekly_off:0,leave:0},reports:[report],complaints:[]})}:path.includes('/photos/')?{ok:true,blob:async()=>({})}:fetch(path,options);
+ const viewer=s.element('photoViewer');viewer.showModal=()=>{viewer.open=true;};viewer.close=()=>{viewer.open=false;};s.element('closePhotoViewer').focus=()=>{};
+ s.element('refresh').onclick();await tick();assert.ok(thumbnail);let prevented=false;thumbnail.onclick({preventDefault(){prevented=true;}});
+ assert.equal(prevented,true);assert.equal(viewer.open,true);assert.equal(s.element('photoViewerImage').src,'blob:test-photo');assert.equal(s.element('photoViewerTitle').textContent,'Opening photo');
+ s.element('closePhotoViewer').onclick();assert.equal(viewer.open,false);
+ thumbnail.onclick({preventDefault(){}});viewer.listeners.cancel({preventDefault(){}});assert.equal(viewer.open,false);
+});

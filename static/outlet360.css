@@ -404,3 +404,14 @@ body:has(#cameraArea:not([hidden])){overflow:hidden}
 .overview-complaints{padding:10px;border:1px solid #f0d4c0;border-radius:9px;background:#fff8f1;margin-bottom:10px}.overview-complaints p{font-size:13px;margin:0}.overview-complaints p+p{margin-top:8px;border-top:1px solid #f0e0d1;padding-top:8px}
 
 .accounts-manager .opening-closing-history{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:760px),(pointer:coarse) and (max-width:1200px){.accounts-manager .opening-closing-history{grid-template-columns:minmax(0,1fr)}}
+
+/* Full-screen photo viewer with an always-visible close control. */
+#photoViewer{position:fixed;inset:0;width:100%;height:100%;width:100dvw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#0c1320;color:#fff;overflow:hidden}
+#photoViewer[open]{display:flex;flex-direction:column}
+#photoViewer::backdrop{background:#0c1320ed}
+.photo-viewer-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-shrink:0;padding:12px max(16px,env(safe-area-inset-right)) 12px max(16px,env(safe-area-inset-left));background:#17253a;z-index:1}
+.photo-viewer-toolbar strong{font-size:15px;color:#f0f5ff}
+#closePhotoViewer{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;min-height:44px;padding:0;border:1px solid #6a7b94;border-radius:50%;background:#ffffff15;color:white;font-size:32px;font-weight:400;line-height:1}
+#closePhotoViewer:hover{background:#ffffff30}
+#photoViewerImage{display:block;flex:1;min-height:0;width:100%;object-fit:contain;padding:10px 10px max(10px,env(safe-area-inset-bottom))}
+body:has(#photoViewer[open]){overflow:hidden}
