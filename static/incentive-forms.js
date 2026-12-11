@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const token=localStorage.getItem('token');
 const base=location.pathname==='/erp'||location.pathname.startsWith('/erp/')?'/erp':'';
 if(!token){location.replace(base+'/login');return;}
-$('homeLink').href=base+'/home';
+$('backButton').onclick=()=>{if(history.length>1)history.back();else location.replace(base+'/home');};
 const parameters=new URL(location.href).searchParams,managementView=parameters.get('view')==='manage';
 document.body.classList.toggle('embedded',parameters.get('embedded')==='1');
 let plans=[],canManage=false,canReview=false,today='',userName='',busy=false,editing=null,editingEntry=null,entryCache=[],version=0,requestKey=null,offerMediaURL='';
@@ -48,7 +48,7 @@ async function showPlan(){
  if(!plan){$('entryRows').innerHTML='';return;}
  const url=new URL(location.href);url.searchParams.set('plan',plan.id);history.replaceState(null,'',url.pathname+url.search);
  $('planTitle').textContent=plan.name;$('planDescription').textContent=plan.description;
- $('planBadge').textContent=plan.active?'Form open':'Form closed';$('planBadge').classList.toggle('closed',!plan.active);
+ $('planBadge').hidden=plan.active;$('planBadge').textContent=plan.active?'':'Form closed';$('planBadge').classList.toggle('closed',!plan.active);
  $('planPeriod').textContent=plan.start_date||plan.end_date?'Invoice period: '+(plan.start_date||'Any start date')+' to '+(plan.end_date||'No end date'):'';
  $('invoiceDate').min=plan.start_date||'';$('invoiceDate').max=plan.end_date&&plan.end_date<today?plan.end_date:today;
  $('entryForm').elements.sales_person_name.value=userName;

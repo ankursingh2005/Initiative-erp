@@ -3,11 +3,10 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from sqlalchemy.orm import Session, defer
-from sqlalchemy import func
 import auth
 import models
 from database import get_db
-from incentive_forms import stamp, REVIEWERS
+from incentive_forms import stamp
 
 router = APIRouter(prefix="/api/home-ad", tags=["Home advertisement"])
 MAX_MEDIA = 50 * 1024 * 1024
@@ -33,15 +32,9 @@ def serialize(ad):
 
 
 @router.get("")
-def read_ad(response: Response, db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
-    response.headers['Cache-Control'] = 'no-store'
+def read_ad(db: Session = Depends(get_db), user=Depends(auth.get_current_user)):
     ad = state(db)
-    shown = ad if user.role in AD_EDITOR_ROLES or (ad and ad.visible) else None
-    result = serialize(shown)
-    result['submission_count'] = (db.query(func.count(models.IncentiveFormEntry.id)).filter(
-        models.IncentiveFormEntry.plan_id == shown.incentive_plan_id).scalar()
-        if shown and shown.incentive_plan_id and user.role in REVIEWERS else None)
-    return result
+    return serialize(ad if user.role in AD_EDITOR_ROLES or (ad and ad.visible) else None)
 
 
 @router.put("")
