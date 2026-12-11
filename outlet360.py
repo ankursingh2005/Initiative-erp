@@ -31,7 +31,9 @@ def stores_for(db, user):
     query = db.query(models.Store).filter(models.Store.status == "Active")
     if user.role not in GLOBAL_ROLES:
         query = query.filter(models.Store.id == user.store_id)
-    return query.order_by(models.Store.name).all()
+    return [store for store in query.order_by(models.Store.name).all()
+            if (store.code or '').strip().upper() != 'HO'
+            and ' '.join((store.name or '').split()).casefold() != 'head office']
 
 
 def check_store(db, user, store_id):
