@@ -335,3 +335,19 @@ test('outlet review calendar reloads selected outlet history and rejects future 
  for(const value of ['', '2026-12-02']){s.element('outletReviewDay').value=value;s.element('outletReviewDay').onchange();assert.equal(s.element('outletReviewDay').value,'2026-11-20');}
  assert.equal(s.calls.length,count);
 });
+
+test('calendar input immediately replaces reports with the chosen days response and ignores older requests',async()=>{
+ const s=setup({dailyReports:[dailyReport('Opening')]});await tick();
+ const pending=[];
+ s.context.fetch=(path,options)=>new Promise(resolve=>pending.push({path,options,resolve}));
+ const choose=day=>{s.element('outletReviewDay').value=day;s.element('outletReviewDay').oninput();};
+ const response=name=>({ok:true,json:async()=>({attendance:{total:0,present:0,weekly_off:0,leave:0,not_checked_in:0},reports:[{...dailyReport('Opening'),submitted_by:name}],complaints:[],responsibilities:{Opening:[],Closing:[]},my_responsibilities:[]})});
+ choose('2026-11-20');assert.match(s.element('reports').innerHTML,/Loading/);
+ assert.match(pending[0].path,/store_id=1&day=2026-11-20/);assert.equal(pending[0].options.cache,'no-store');
+ choose('2026-11-21');assert.match(pending[1].path,/day=2026-11-21/);
+ pending[1].resolve(response('Selected day manager'));await tick();
+ assert.match(s.element('reports').innerHTML,/SELECTED DAY MANAGER/);
+ pending[0].resolve(response('Older day manager'));await tick();
+ assert.match(s.element('reports').innerHTML,/SELECTED DAY MANAGER/);assert.doesNotMatch(s.element('reports').innerHTML,/OLDER DAY MANAGER/);
+ const count=pending.length;s.element('outletReviewDay').onchange();assert.equal(pending.length,count);
+});

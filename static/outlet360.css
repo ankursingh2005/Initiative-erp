@@ -658,3 +658,8 @@ body:has(#outletReview[open]){overflow:hidden}
 .outlet-review-date{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;flex-shrink:0}
 .outlet-review-date input{width:auto;min-width:0;margin:0;background:#fff;color:#193b64;padding:8px 10px;border:1px solid #c8d9ef;border-radius:8px}
 @media(max-width:480px){.outlet-review-date span{display:none}.outlet-review-toolbar{gap:8px}.outlet-review-date input{width:135px;padding:8px 4px}.outlet-review-toolbar h2{overflow-wrap:anywhere}}
+/* Keep the calendar attached to the close button at the right edge. */
+#outletReview .outlet-review-actions{display:flex;align-items:center;gap:12px;margin-left:auto;flex:0 0 auto}
+#outletReview .outlet-review-date{display:flex;flex-direction:row;align-items:center;gap:8px;margin:0;width:auto}
+#outletReview .outlet-review-date input{margin:0;width:155px;min-height:44px;font-size:14px}
+@media(max-width:480px){#outletReview .outlet-review-actions{gap:6px}#outletReview .outlet-review-date span{display:none}#outletReview .outlet-review-date input{width:130px}}

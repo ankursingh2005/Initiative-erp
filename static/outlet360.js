@@ -13,7 +13,7 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const upperName=value=>String(value??'').toUpperCase();
 function message(text,error=false){$('message').textContent=text;$('message').classList.toggle('error',error);}
 async function api(path,options={}) {
- const response=await fetch('/api/outlet360'+path,{...options,headers:{Authorization:'Bearer '+token,...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
+ const response=await fetch('/api/outlet360'+path,{cache:'no-store',...options,headers:{Authorization:'Bearer '+token,...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
  if(!response.ok){let data={};try{data=await response.json();}catch{}throw new Error(typeof data.detail==='string'?data.detail:'Unable to save or load. Check the fields and try again.');}
  return response.json();
 }
@@ -189,7 +189,7 @@ $('reports').addEventListener('submit',async event=>{
 $('overviewMetrics').addEventListener('click',event=>{const button=event.target.closest('[data-overview-filter]');if(!button)return;overviewFilter=Number(button.dataset.overviewFilter);void loadOverview();});
 $('overviewDay').onchange=()=>{if(saving)return;const day=$('overviewDay').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(day)){ $('overviewDay').value=$('day').value;return;}$('day').value=day;$('day').onchange();};
 
-$('outletReviewDay').onchange=()=>{if(saving)return;const day=$('outletReviewDay').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>today){$('outletReviewDay').value=$('day').value;return;}$('day').value=day;$('day').onchange();};
+$('outletReviewDay').oninput=$('outletReviewDay').onchange=()=>{if(saving)return;const day=$('outletReviewDay').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>today){$('outletReviewDay').value=$('day').value;return;}if(day===$('day').value)return;$('day').value=day;$('day').onchange();};
 
 let historyWasHidden=true;
 function closeOutletReview(){if($('outletReview').open)$('outletReview').close();}
