@@ -321,3 +321,17 @@ test('Review outlet opens details in place with no scroll and returns them on cl
  assert.equal(dialog.open,true);assert.equal(moved,true);assert.equal(scrolled,false);assert.equal(s.element('history').hidden,false);assert.match(s.element('outletReviewTitle').textContent,/Outlet A/);
  s.element('closeOutletReview').onclick();assert.equal(dialog.open,false);assert.equal(restored,true);assert.equal(s.element('history').hidden,true);
 });
+
+test('outlet review calendar reloads selected outlet history and rejects future or empty dates',async()=>{
+ const s=setup({leadership:true});await tick();
+ s.element('outletReview').showModal=()=>{s.element('outletReview').open=true;};s.element('closeOutletReview').focus=()=>{};
+ const button={dataset:{reviewOutlet:'1'},closest:()=>({querySelector:()=>({textContent:'Outlet A'})})};
+ s.element('outletCards').listeners.click({target:{closest:()=>button}});await tick();
+ assert.equal(s.element('outletReviewDay').value,'2026-12-01');assert.equal(s.element('outletReviewDay').max,'2026-12-01');
+ s.element('outletReviewDay').value='2026-11-20';s.element('outletReviewDay').onchange();await tick();
+ assert.equal(s.element('day').value,'2026-11-20');assert.equal(s.element('overviewDay').value,'2026-11-20');
+ assert.ok(s.calls.some(c=>c.path.includes('/dashboard?store_id=1&day=2026-11-20')));assert.equal(s.element('outletReview').open,true);
+ const count=s.calls.length;
+ for(const value of ['', '2026-12-02']){s.element('outletReviewDay').value=value;s.element('outletReviewDay').onchange();assert.equal(s.element('outletReviewDay').value,'2026-11-20');}
+ assert.equal(s.calls.length,count);
+});

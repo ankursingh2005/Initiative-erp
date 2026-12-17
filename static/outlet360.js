@@ -24,7 +24,7 @@ function captureBarrier(kind){
  if(kind==='Closing'&&!completedChecks.has(isAccountsManager?'Opening':'Display'))return isAccountsManager?'Submit Opening before capturing Closing photos.':'Submit Display before capturing Closing photos.';
  return '';
 }
-function setFormState(){const unavailable=loading||saving||!$('outlet').value;$('reportFields').disabled=unavailable||$('day').value!==today;$('complaintFields').disabled=unavailable;$('outlet').disabled=saving;$('day').disabled=saving;$('overviewDay').disabled=saving;$('refresh').disabled=saving;$('responsibilityFields').disabled=unavailable;$('uploadDisplayPhoto').disabled=unavailable||$('day').value!==today||!!captureBarrier('Display');$('managerOpeningPhoto').disabled=unavailable||$('day').value!==today||completedChecks.has('Opening');$('managerClosingPhoto').disabled=unavailable||$('day').value!==today||!!captureBarrier('Closing');}
+function setFormState(){const unavailable=loading||saving||!$('outlet').value;$('reportFields').disabled=unavailable||$('day').value!==today;$('complaintFields').disabled=unavailable;$('outlet').disabled=saving;$('day').disabled=saving;$('overviewDay').disabled=saving;$('outletReviewDay').disabled=saving;$('refresh').disabled=saving;$('responsibilityFields').disabled=unavailable;$('uploadDisplayPhoto').disabled=unavailable||$('day').value!==today||!!captureBarrier('Display');$('managerOpeningPhoto').disabled=unavailable||$('day').value!==today||completedChecks.has('Opening');$('managerClosingPhoto').disabled=unavailable||$('day').value!==today||!!captureBarrier('Closing');}
 function setCheckVisibility(kind){
  const closing=kind==='Closing';
  $('closingChecks').hidden=!closing;
@@ -137,7 +137,7 @@ $('reportForm').onsubmit=async event=>{event.preventDefault();if(saving)return;c
 $('complaintForm').onsubmit=async event=>{event.preventDefault();if(saving)return;const form=new FormData(event.currentTarget);saving=true;setFormState();try{await api('/complaints',{method:'POST',body:JSON.stringify({store_id:Number($('outlet').value),title:form.get('title'),priority:form.get('priority'),description:form.get('description')})});$('complaintForm').reset();await load();message('Complaint raised successfully.');}catch(error){message(error.message,true);}finally{saving=false;setFormState();}};
 $('issues').addEventListener('submit',async event=>{if(!event.target.matches('.issue-edit'))return;event.preventDefault();const form=new FormData(event.target),button=event.target.querySelector('button');button.disabled=true;try{await api('/complaints/'+event.target.dataset.id,{method:'PATCH',body:JSON.stringify({status:form.get('status'),resolution:form.get('resolution')})});await load();message('Complaint progress saved.');}catch(error){message(error.message,true);}finally{button.disabled=false;}});
 function setTime(){$('eventTime').value=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date());}
-$('outlet').onchange=()=>{photos=[];renderPreviews();stopCamera();void load();};$('day').onchange=()=>{$('overviewDay').value=$('day').value;photos=[];photoCapturedAt=0;renderPreviews();stopCamera();void load();void loadOverview();};$('refresh').onclick=()=>void load();document.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>showTab(button.dataset.tab));window.addEventListener('pagehide',()=>{stopCamera();releasePhotos();});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
+$('outlet').onchange=()=>{photos=[];renderPreviews();stopCamera();void load();};$('day').onchange=()=>{$('outletReviewDay').value=$('day').value;$('overviewDay').value=$('day').value;photos=[];photoCapturedAt=0;renderPreviews();stopCamera();void load();void loadOverview();};$('refresh').onclick=()=>void load();document.querySelectorAll('[data-tab]').forEach(button=>button.onclick=()=>showTab(button.dataset.tab));window.addEventListener('pagehide',()=>{stopCamera();releasePhotos();});document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();});
 
 function reportStatus(report){
  if(!report)return 'Pending';
@@ -189,6 +189,8 @@ $('reports').addEventListener('submit',async event=>{
 $('overviewMetrics').addEventListener('click',event=>{const button=event.target.closest('[data-overview-filter]');if(!button)return;overviewFilter=Number(button.dataset.overviewFilter);void loadOverview();});
 $('overviewDay').onchange=()=>{if(saving)return;const day=$('overviewDay').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(day)){ $('overviewDay').value=$('day').value;return;}$('day').value=day;$('day').onchange();};
 
+$('outletReviewDay').onchange=()=>{if(saving)return;const day=$('outletReviewDay').value;if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||day>today){$('outletReviewDay').value=$('day').value;return;}$('day').value=day;$('day').onchange();};
+
 let historyWasHidden=true;
 function closeOutletReview(){if($('outletReview').open)$('outletReview').close();}
 $('closeOutletReview').onclick=closeOutletReview;
@@ -200,6 +202,7 @@ $('outletCards').addEventListener('click',event=>{
  historyWasHidden=$('history').hidden;
  const card=button.closest?.('.outlet-card');const name=card?.querySelector('h3')?.textContent||'Outlet';
  $('outletReviewTitle').textContent=name;
+ $('outletReviewDay').value=$('day').value;$('outletReviewDay').max=today;
  $('outletReviewBody').append($('history'));$('history').hidden=false;
  $('outletReview').showModal();$('closeOutletReview').focus({preventScroll:true});
  void load();
